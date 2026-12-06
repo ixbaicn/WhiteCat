@@ -88,7 +88,7 @@ function ThemeMenu() {
   const Icon = mode === 'system' ? Monitor : resolved === 'dark' ? Moon : SunMedium
   return (
     <Dropdown>
-      <Button aria-label={t('settings.theme')} isIconOnly size="sm" variant="ghost" className="rounded-full">
+      <Button aria-label={t('settings.theme')} isIconOnly size="sm" variant="ghost" className="rounded-xl">
         <Icon size={17} />
       </Button>
       <Dropdown.Popover>
@@ -115,7 +115,7 @@ function LocaleMenu() {
   const { locale, setLocale, t } = useI18n()
   return (
     <Dropdown>
-      <Button aria-label={t('settings.language')} isIconOnly size="sm" variant="ghost" className="rounded-full">
+      <Button aria-label={t('settings.language')} isIconOnly size="sm" variant="ghost" className="rounded-xl">
         <Languages size={17} />
       </Button>
       <Dropdown.Popover>
@@ -138,7 +138,7 @@ function UserMenu() {
   const navigate = useNavigate()
   if (!user) {
     return (
-      <Button size="sm" variant="secondary" className="rounded-full" onPress={() => navigate('/settings?tab=account')}>
+      <Button size="sm" variant="secondary" className="rounded-xl" onPress={() => navigate('/settings?tab=account')}>
         <UserRound size={15} />
         <span className="hidden sm:inline">{t('login.submit')}</span>
       </Button>
@@ -146,7 +146,7 @@ function UserMenu() {
   }
   return (
     <Dropdown>
-      <Button isIconOnly aria-label={t('auth.user')} size="sm" variant="ghost" className="rounded-full">
+      <Button isIconOnly aria-label={t('auth.user')} size="sm" variant="ghost" className="rounded-xl">
         <Avatar className="size-7">
           <Avatar.Fallback className="text-[11px]">{(user.name || 'W').slice(0, 1).toUpperCase()}</Avatar.Fallback>
         </Avatar>
@@ -410,7 +410,7 @@ function MobileBottomNav() {
                 active ? 'text-accent' : 'text-muted',
               )}
             >
-              <span className={cn('flex size-8 items-center justify-center rounded-full', active && 'bg-accent/10')}>
+              <span className={cn('flex size-8 items-center justify-center rounded-xl', active && 'bg-accent/10')}>
                 <Icon size={18} strokeWidth={active ? 2.1 : 1.9} />
               </span>
               {t(item.label)}
@@ -471,7 +471,7 @@ export function AppLayout() {
             </span>
           </button>
 
-          <nav className="mx-auto hidden items-center gap-1 rounded-full border border-border bg-surface/70 p-1 shadow-sm lg:flex">
+          <nav className="mx-auto hidden items-center gap-1 rounded-2xl border border-border bg-surface/70 p-1 shadow-sm lg:flex">
             {NAV.map((item) => {
               const Icon = item.icon
               const active = item.match(location.pathname)
@@ -494,7 +494,7 @@ export function AppLayout() {
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="flex h-9 items-center gap-2 rounded-full border border-border bg-surface/70 px-3 text-xs text-muted transition-colors hover:border-accent/40 hover:text-foreground"
+              className="flex h-9 items-center gap-2 rounded-xl border border-border bg-surface/70 px-3 text-xs text-muted transition-colors hover:border-accent/40 hover:text-foreground"
             >
               <Search size={14} />
               <span className="hidden sm:inline">{t('nav.search')}</span>

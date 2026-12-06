@@ -134,14 +134,14 @@ function LoadChart({ history }: { history: Sample[] }) {
             {t('dashboard.appUsage')} {formatPercent(appValue)}
           </div>
         </div>
-        <div className="flex rounded-full border border-border bg-background-secondary/60 p-0.5 text-[11px]">
+        <div className="flex rounded-xl border border-border bg-background-secondary/60 p-0.5 text-[11px]">
           {(['cpu', 'memory'] as const).map((item) => (
             <button
               key={item}
               type="button"
               onClick={() => setMetric(item)}
               className={cn(
-                'rounded-full px-3 py-1 font-medium transition-colors',
+                'rounded-lg px-3 py-1 font-medium transition-colors',
                 metric === item ? 'bg-accent text-white' : 'text-muted hover:text-foreground',
               )}
             >
@@ -271,7 +271,7 @@ function LogFeed({ logs, paused, onTogglePause }: { logs: LogRecord[]; paused: b
         <button
           type="button"
           onClick={onTogglePause}
-          className="flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[10px] text-muted transition-colors hover:text-foreground"
+          className="flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[10px] text-muted transition-colors hover:text-foreground"
         >
           {paused ? <Play size={10} /> : <Pause size={10} />}
           {paused ? t('dashboard.resumeFeed') : t('dashboard.pauseFeed')}

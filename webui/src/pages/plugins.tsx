@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Button, Checkbox, Dropdown, Input, Label, Modal } from '@heroui/react'
+import { Button, Checkbox, Dropdown, Input, Label, Modal, Switch } from '@heroui/react'
 import {
   ArrowRight,
   Boxes,
@@ -158,26 +158,21 @@ function PluginCard({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-0.5" onClick={(event) => event.stopPropagation()}>
-          <button
-            type="button"
+          <Switch
+            size="md"
+            isSelected={!node.disabled}
+            isDisabled={busy || hasCoreDeps(node)}
+            onChange={(enabled) => void onToggle(enabled)}
             aria-label={node.disabled ? t('plugins.enable') : t('plugins.disable')}
-            title={node.disabled ? t('plugins.enable') : t('plugins.disable')}
-            disabled={busy || hasCoreDeps(node)}
-            onClick={() => onToggle(!!node.disabled)}
-            className={cn(
-              'relative h-5 w-9 rounded-full border transition-colors disabled:opacity-40',
-              node.disabled ? 'border-border bg-foreground/10' : 'border-accent/40 bg-accent',
-            )}
           >
-            <span
-              className={cn(
-                'absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-all',
-                node.disabled ? 'start-0.5' : 'start-[1.125rem]',
-              )}
-            />
-          </button>
+            <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
+            </Switch.Content>
+          </Switch>
           <Dropdown>
-            <Button isIconOnly size="sm" variant="ghost" aria-label={t('common.more')} className="rounded-full">
+            <Button isIconOnly size="sm" variant="ghost" aria-label={t('common.more')} className="rounded-xl">
               <MoreHorizontal size={15} />
             </Button>
             <Dropdown.Popover>
@@ -304,23 +299,19 @@ function GroupLane({
           <HealthChip health={health} />
         </button>
         <div className="ms-auto flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
-          <button
-            type="button"
+          <Switch
+            size="md"
+            isSelected={!node.disabled}
+            isDisabled={busy}
+            onChange={(enabled) => void onToggle(enabled)}
             aria-label={node.disabled ? t('plugins.enable') : t('plugins.disable')}
-            disabled={busy}
-            onClick={() => onToggle(!!node.disabled)}
-            className={cn(
-              'relative h-5 w-9 rounded-full border transition-colors disabled:opacity-40',
-              node.disabled ? 'border-border bg-foreground/10' : 'border-accent/40 bg-accent',
-            )}
           >
-            <span
-              className={cn(
-                'absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-all',
-                node.disabled ? 'start-0.5' : 'start-[1.125rem]',
-              )}
-            />
-          </button>
+            <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
+            </Switch.Content>
+          </Switch>
           <Button size="sm" variant="ghost" onPress={onAdd}>
             <Plus size={13} /> {t('plugins.addPlugin')}
           </Button>
@@ -874,12 +865,12 @@ export default function PluginsPage() {
                   type="button"
                   onClick={() => setFilter(item)}
                   className={cn(
-                    'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
+                    'flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors',
                     filter === item ? 'bg-accent text-white' : 'bg-foreground/5 text-muted hover:bg-foreground/10 hover:text-foreground',
                   )}
                 >
                   {label}
-                  <span className={cn('rounded-full px-1 text-[10px]', filter === item ? 'bg-white/20' : 'bg-foreground/10')}>{count}</span>
+                  <span className={cn('rounded-md px-1 text-[10px]', filter === item ? 'bg-white/20' : 'bg-foreground/10')}>{count}</span>
                 </button>
               )
             })}

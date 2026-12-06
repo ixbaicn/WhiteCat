@@ -282,7 +282,7 @@ export function PluginInspector({ path, open, onOpenChange, onNavigate, onRemove
       tabs={tabs}
       actions={
         <>
-          <div className="flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1">
+          <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1">
             <span className="text-[11px] text-muted">{disabled ? t('common.disabled') : t('common.enabled')}</span>
             <Switch
               size="sm"

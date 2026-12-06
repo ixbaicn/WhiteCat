@@ -341,11 +341,11 @@ export default function LoginPage() {
 
       <div className="relative z-10 pb-6 text-center text-[11px] text-muted/60">WhiteCat Console · React + HeroUI</div>
 
-      <div className="fixed bottom-4 right-4 z-20 flex items-center gap-1 rounded-full border border-border bg-surface/80 p-1 shadow-lg shadow-black/5 backdrop-blur-xl">
+      <div className="fixed bottom-4 right-4 z-20 flex items-center gap-1 rounded-xl border border-border bg-surface/80 p-1 shadow-lg shadow-black/5 backdrop-blur-xl">
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 min-w-8 rounded-full px-2 text-[11px] font-semibold"
+          className="h-7 min-w-8 rounded-lg px-2 text-[11px] font-semibold"
           aria-label={zh ? 'Switch to English' : '切换到简体中文'}
           onPress={toggleLocale}
         >
@@ -355,7 +355,7 @@ export default function LoginPage() {
           isIconOnly
           size="sm"
           variant="ghost"
-          className="size-7 rounded-full"
+          className="size-7 rounded-lg"
           aria-label={resolved === 'dark' ? (zh ? '切换到浅色模式' : 'Switch to light mode') : zh ? '切换到深色模式' : 'Switch to dark mode'}
           onPress={toggleTheme}
         >
