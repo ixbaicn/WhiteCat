@@ -42,11 +42,11 @@ report.*.json
 *.njsproj
 *.sln
 
-# WhiteCat console frontend: keep the reproducible lockfile and the prebuilt static bundle
-!webui/package-lock.json
-!webui/dist/
-!webui/dist/**
-
-# WhiteCat console frontend: the root `lib` ignore rule must not swallow frontend source
+# WhiteCat console: the root `lib` ignore rule must not swallow frontend source
 !webui/src/lib/
 !webui/src/lib/**
+
+# Single-manifest project: keep the lockfile, ignore generated app state
+!yarn.lock
+/koishi.dev.yml
+/data/

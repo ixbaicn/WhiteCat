@@ -4,7 +4,7 @@
  * The fixture lives outside the repository so this file is a local verification
  * helper; it is skipped when the snapshot is missing.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -18,7 +18,12 @@ import PluginsPage from '../src/pages/plugins'
 import DashboardPage from '../src/pages/dashboard'
 import LogsPage from '../src/pages/logs'
 
-const data = JSON.parse(readFileSync(resolve(process.cwd(), 'tests/fixtures/real-backend.json'), 'utf8')) as Record<string, any>
+const fixtureCandidates = [
+  resolve(process.cwd(), 'tests/fixtures/real-backend.json'),
+  resolve(process.cwd(), 'webui/tests/fixtures/real-backend.json'),
+]
+const fixturePath = fixtureCandidates.find((candidate) => existsSync(candidate))!
+const data = JSON.parse(readFileSync(fixturePath, 'utf8')) as Record<string, any>
 
 function Providers({ children, initialEntry = '/' }: { children: ReactNode; initialEntry?: string }) {
   return (

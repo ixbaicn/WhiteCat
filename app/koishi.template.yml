@@ -1,0 +1,12 @@
+# WhiteCat development/production app template.
+# On first `yarn dev` this file is copied to ./koishi.dev.yml (git-ignored) so
+# the console can write plugin changes without dirtying the repository.
+prefix: '!'
+plugins:
+  server:
+    host: 127.0.0.1
+    port: 5140
+  http: {}
+  proxy-agent: {}
+  config: {}
+  status: {}

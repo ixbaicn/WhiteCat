@@ -1,4 +1,5 @@
-- name: yakumo
+- id: 03gsya
+  name: yakumo
   config:
     pipeline:
       build:
@@ -6,6 +7,11 @@
         - esbuild
       clean:
         - tsc --clean
-- name: yakumo-esbuild
-- name: yakumo-mocha
-- name: yakumo-tsc
+- id: 5492rq
+  name: yakumo-esbuild
+- id: ysdy7r
+  name: yakumo-mocha
+- id: xzvp0a
+  name: yakumo-tsc
+- id: i5eid8
+  name: yakumo/run
