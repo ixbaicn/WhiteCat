@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Button,
   Card,
@@ -21,20 +21,25 @@ import {
   Clock,
   Download,
   ExternalLink,
-  Globe,
+  Info,
+  Layers,
   LoaderCircle,
   Package,
   PackagePlus,
   RefreshCw,
+  Settings,
   Star,
+  Store,
   Trash2,
 } from 'lucide-react'
 import { useI18n, type Locale } from '../lib/i18n'
 import { useConnected, useService, useServerEvent } from '../lib/console'
 import { market as marketApi } from '../lib/manager'
+import { getFullName, processPlugins } from '../lib/plugin'
 import type {
   DependenciesPayload,
   DependencyInfo,
+  LoaderConfig,
   MarketPatch,
   MarketPayload,
   MarketSearchObject,
@@ -51,6 +56,7 @@ import {
 import { notify } from '../lib/notify'
 import { PluginIcon } from '../components/plugin-icon'
 import { Markdown } from '../components/markdown'
+import { Inspector, InspectorBlock } from '../components/inspector'
 import {
   EmptyState,
   ErrorState,
@@ -66,7 +72,7 @@ import {
 /* Types & constants                                                          */
 /* -------------------------------------------------------------------------- */
 
-type TabKey = 'market' | 'deps'
+type TabKey = 'discover' | 'installed' | 'deps'
 type SortKey = 'default' | 'name' | 'updated' | 'downloads'
 type InstallMode = 'install' | 'update' | 'uninstall'
 type VersionChoice = 'latest' | 'request'
@@ -280,7 +286,7 @@ function MarketCard({ entry, index, busy, actionsDisabled, onDetails, onInstall,
     <Card
       onClick={onDetails}
       className={cn(
-        'wc-rise group h-full cursor-pointer gap-0 overflow-hidden border border-border bg-surface p-0 shadow-none transition-all duration-200',
+        'wc-rise group h-full cursor-pointer gap-0 overflow-hidden rounded-2xl border border-border bg-surface p-0 shadow-none transition-all duration-200',
         'hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/30',
         busy && 'pointer-events-none opacity-60',
       )}
@@ -432,7 +438,7 @@ function MarketToolbar({
   const filtered = shown !== total
 
   return (
-    <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-3 lg:flex-row lg:items-center">
+    <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border bg-surface/80 p-3 shadow-sm backdrop-blur lg:flex-row lg:items-center">
       <SearchField value={searchValue} onChange={onSearchChange} aria-label={t('common.search')} className="w-full lg:w-72">
         <SearchField.Group>
           <SearchField.SearchIcon />
@@ -497,213 +503,341 @@ function MarketToolbar({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Details modal                                                              */
+/* Package inspector                                                          */
 /* -------------------------------------------------------------------------- */
 
-interface DetailsModalProps {
+interface PackageInspectorProps {
+  open: boolean
+  name: string | null
   entry: MarketEntry | null
   registry?: string
   busy: boolean
+  connected: boolean
   onClose(): void
   onInstall(mode: 'install' | 'update'): void
   onRemove(): void
+  onOpenConfig?: () => void
 }
 
-function DetailsModal({ entry, registry, busy, onClose, onInstall, onRemove }: DetailsModalProps) {
-  const { t, locale } = useI18n()
+/**
+ * Package details live in the shared right-side inspector, deep-linked through
+ * `?pkg=<packageName>`. The market grid stays visible behind the drawer and the
+ * sticky footer keeps the primary install/update/remove action within reach.
+ */
+function PackageInspector({
+  open,
+  name,
+  entry,
+  registry,
+  busy,
+  connected,
+  onClose,
+  onInstall,
+  onRemove,
+  onOpenConfig,
+}: PackageInspectorProps) {
+  const { t, localize, locale } = useI18n()
   const links = useMemo(() => (entry ? collectLinks(entry.object, locale) : []), [entry, locale])
-  const services = entry?.object.manifest?.service
+
+  if (!entry) {
+    const fallbackHeading = name ? shortName(name) || name : t('market.detail')
+    return (
+      <Inspector
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) onClose()
+        }}
+        title={<span className="text-base font-semibold text-foreground">{fallbackHeading}</span>}
+      >
+        <EmptyState title={t('market.detail')} description={t('common.noData')} icon={Info} />
+      </Inspector>
+    )
+  }
+
+  const services = entry.object.manifest?.service
   const provided = services?.implements ?? []
   const requiredServices = services?.required ?? []
   const optionalServices = services?.optional ?? []
-  const keywords = (entry?.object.package.keywords ?? []).filter(
+  const keywords = (entry.object.package.keywords ?? []).filter(
     (keyword): keyword is string => typeof keyword === 'string' && !!keyword.trim(),
   )
+  const iconPackage: PackageData = {
+    package: entry.object.package,
+    manifest: entry.object.manifest,
+    shortname: entry.shortname,
+  }
+  const disabled = busy || !connected
+  const description =
+    localize(entry.object.manifest?.description) || localize(entry.object.package.description) || undefined
 
-  const meta: MetaItem[] = []
-  if (entry) {
-    if (entry.current) meta.push({ label: t('market.depsResolved'), value: entry.current })
-    if (entry.latest) meta.push({ label: t('common.version'), value: entry.latest })
-    meta.push({ label: t('market.category'), value: categoryLabel(entry.category, locale) })
-    const downloads = entry.object.downloads?.lastMonth
-    if (downloads !== undefined) {
-      meta.push({ label: locale === 'zh-CN' ? '月下载' : 'Downloads / month', value: formatNumber(downloads) })
-    }
-    if (entry.object.rating) meta.push({ label: locale === 'zh-CN' ? '评分' : 'Rating', value: entry.object.rating.toFixed(1) })
-    if (entry.object.updatedAt) {
-      meta.push({ label: locale === 'zh-CN' ? '更新时间' : 'Updated', value: formatTime(entry.object.updatedAt) })
-    }
-    if (entry.object.createdAt) {
-      meta.push({ label: locale === 'zh-CN' ? '发布时间' : 'Published', value: formatTime(entry.object.createdAt) })
-    }
-    if (entry.object.installSize) {
-      meta.push({ label: locale === 'zh-CN' ? '安装体积' : 'Install size', value: formatBytes(entry.object.installSize) })
-    }
-    if (entry.object.license) meta.push({ label: locale === 'zh-CN' ? '许可证' : 'License', value: entry.object.license })
+  const meta: MetaItem[] = [
+    { label: t('market.depsResolved'), value: entry.current || '—' },
+    { label: locale === 'zh-CN' ? '最新版本' : 'Latest version', value: entry.latest || '—' },
+  ]
+  const downloads = entry.object.downloads?.lastMonth
+  if (downloads !== undefined) {
+    meta.push({ label: locale === 'zh-CN' ? '月下载' : 'Downloads / month', value: formatNumber(downloads) })
+  }
+  if (entry.object.rating) {
+    meta.push({ label: locale === 'zh-CN' ? '评分' : 'Rating', value: entry.object.rating.toFixed(1) })
+  }
+  if (entry.object.createdAt) {
+    meta.push({ label: locale === 'zh-CN' ? '发布时间' : 'Published', value: formatTime(entry.object.createdAt) })
+  }
+  if (entry.object.updatedAt) {
+    meta.push({ label: locale === 'zh-CN' ? '更新时间' : 'Updated', value: formatTime(entry.object.updatedAt) })
+  }
+  if (entry.object.installSize) {
+    meta.push({ label: locale === 'zh-CN' ? '安装体积' : 'Install size', value: formatBytes(entry.object.installSize) })
+  }
+  if (entry.object.license) {
+    meta.push({ label: locale === 'zh-CN' ? '许可证' : 'License', value: entry.object.license })
+  }
+  if (registry) {
+    meta.push({
+      label: t('market.source'),
+      value: (
+        <span className="wc-mono" title={registry}>
+          {registry}
+        </span>
+      ),
+    })
   }
 
-  const iconPackage: PackageData | undefined = entry
-    ? { package: entry.object.package, manifest: entry.object.manifest, shortname: entry.shortname }
-    : undefined
+  const installAction = entry.installed ? (
+    entry.outdated ? (
+      <Button size="sm" isDisabled={disabled} onPress={() => onInstall('update')}>
+        <Download size={14} />
+        {t('market.update')}
+      </Button>
+    ) : (
+      <Button size="sm" variant="secondary" isDisabled>
+        <Check size={14} />
+        {t('market.installed')}
+      </Button>
+    )
+  ) : (
+    <Button size="sm" isDisabled={disabled} onPress={() => onInstall('install')}>
+      <PackagePlus size={14} />
+      {t('market.install')}
+    </Button>
+  )
+
+  const removeAction = entry.installed ? (
+    <Button size="sm" variant="danger-soft" isDisabled={disabled} onPress={onRemove}>
+      <Trash2 size={14} />
+      {t('market.remove')}
+    </Button>
+  ) : null
 
   return (
-    <Modal.Backdrop isOpen={!!entry} onOpenChange={(open) => !open && onClose()}>
-      <Modal.Container size="lg" scroll="inside">
-        <Modal.Dialog className="sm:max-w-[720px]">
-          <Modal.CloseTrigger />
-          {entry ? (
-            <>
-              <Modal.Header>
-                <div className="flex w-full items-start gap-3 pe-6">
-                  <PluginIcon pkg={iconPackage} name={entry.shortname} size="lg" />
-                  <div className="min-w-0 flex-1">
-                    <Modal.Heading className="truncate">{entry.shortname || entry.name}</Modal.Heading>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <span className="wc-mono truncate text-xs text-muted">{entry.name}</span>
-                      {entry.latest ? <ToneChip tone="neutral">{entry.latest}</ToneChip> : null}
-                      {entry.object.verified ? (
-                        <ToneChip tone="success">
-                          <BadgeCheck size={10} />
-                          {t('market.verified')}
-                        </ToneChip>
-                      ) : null}
-                      {entry.installed ? (
-                        <ToneChip tone={entry.outdated ? 'warning' : 'success'}>
-                          {entry.outdated ? t('market.depsOutdated') : t('market.installed')}
-                        </ToneChip>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-              </Modal.Header>
-
-              <Modal.Body className="space-y-4">
-                {entry.description ? (
-                  <Markdown source={entry.description} />
-                ) : (
-                  <p className="text-sm text-muted italic">
-                    {locale === 'zh-CN' ? '暂无插件描述。' : 'No description provided.'}
-                  </p>
-                )}
-
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {meta.map((item) => (
-                    <div key={item.label} className="rounded-xl border border-border bg-surface-secondary/50 px-3 py-2">
-                      <div className="text-[10px] tracking-wide text-muted uppercase">{item.label}</div>
-                      <div className="mt-0.5 truncate text-xs font-medium text-foreground">{item.value}</div>
-                    </div>
-                  ))}
-                </div>
-
-                {provided.length + requiredServices.length + optionalServices.length > 0 ? (
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold text-foreground">{t('plugins.services')}</div>
-                    {provided.length ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] text-muted">{locale === 'zh-CN' ? '提供' : 'Provides'}</span>
-                        {provided.map((service) => (
-                          <ToneChip key={`p-${service}`} tone="success">
-                            {service}
-                          </ToneChip>
-                        ))}
-                      </div>
-                    ) : null}
-                    {requiredServices.length ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] text-muted">{t('plugins.requiredServices')}</span>
-                        {requiredServices.map((service) => (
-                          <ToneChip key={`r-${service}`} tone="warning">
-                            {service}
-                          </ToneChip>
-                        ))}
-                      </div>
-                    ) : null}
-                    {optionalServices.length ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] text-muted">{t('plugins.optionalServices')}</span>
-                        {optionalServices.map((service) => (
-                          <ToneChip key={`o-${service}`} tone="neutral">
-                            {service}
-                          </ToneChip>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                {keywords.length ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-semibold text-foreground">{locale === 'zh-CN' ? '关键词' : 'Keywords'}</span>
-                    {keywords.slice(0, 24).map((keyword) => (
-                      <ToneChip key={keyword} tone="neutral">
-                        #{keyword}
-                      </ToneChip>
-                    ))}
-                  </div>
-                ) : null}
-
-                {links.length || registry ? (
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold text-foreground">{t('market.links')}</div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {links.map((link) => (
-                        <a
-                          key={link.href}
-                          href={link.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-secondary px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-accent/40 hover:text-accent"
-                        >
-                          <ExternalLink size={12} />
-                          {link.label}
-                        </a>
-                      ))}
-                      {registry ? (
-                        <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-border px-2.5 py-1 text-[11px] text-muted">
-                          <Globe size={12} className="shrink-0" />
-                          <span className="truncate">{registry}</span>
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
-              </Modal.Body>
-
-              <Modal.Footer>
-                <Button slot="close" size="sm" variant="ghost">
-                  {t('common.close')}
-                </Button>
-                {entry.installed ? (
-                  <>
-                    <Button size="sm" variant="danger-soft" isDisabled={busy} onPress={onRemove}>
-                      <Trash2 size={14} />
-                      {t('market.remove')}
-                    </Button>
-                    {entry.outdated ? (
-                      <Button size="sm" isDisabled={busy} onPress={() => onInstall('update')}>
-                        <Download size={14} />
-                        {t('market.update')}
-                      </Button>
-                    ) : (
-                      <Button size="sm" variant="secondary" isDisabled>
-                        <Check size={14} />
-                        {t('market.installed')}
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  <Button size="sm" isDisabled={busy} onPress={() => onInstall('install')}>
-                    <PackagePlus size={14} />
-                    {t('market.install')}
-                  </Button>
-                )}
-              </Modal.Footer>
-            </>
+    <Inspector
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose()
+      }}
+      width="sm:max-w-[760px]"
+      title={
+        <div className="flex min-w-0 items-start gap-3">
+          <PluginIcon pkg={iconPackage} name={entry.shortname} size="lg" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h2 className="truncate text-lg font-semibold text-foreground">{entry.shortname || entry.name}</h2>
+              {entry.latest ? <ToneChip tone="neutral">v{entry.latest}</ToneChip> : null}
+              {entry.outdated && entry.current ? (
+                <ToneChip tone="warning">
+                  {entry.current} → {entry.latest}
+                </ToneChip>
+              ) : null}
+              {entry.object.verified ? (
+                <ToneChip tone="success">
+                  <BadgeCheck size={10} />
+                  {t('market.verified')}
+                </ToneChip>
+              ) : null}
+              {entry.category ? <ToneChip tone="accent">{categoryLabel(entry.category, locale)}</ToneChip> : null}
+              {entry.installed ? (
+                <ToneChip tone={entry.outdated ? 'warning' : 'success'}>
+                  {entry.outdated ? t('market.depsOutdated') : t('market.installed')}
+                </ToneChip>
+              ) : null}
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+              <span className="wc-mono truncate">{entry.name}</span>
+            </div>
+          </div>
+        </div>
+      }
+      description={description}
+      actions={
+        <>
+          {removeAction}
+          {installAction}
+          {onOpenConfig ? (
+            <Button size="sm" variant="secondary" onPress={onOpenConfig}>
+              <Settings size={14} />
+              {locale === 'zh-CN' ? '打开配置' : 'Open config'}
+            </Button>
           ) : null}
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop>
+        </>
+      }
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {removeAction}
+            {installAction}
+          </div>
+          <Button size="sm" variant="ghost" onPress={onClose}>
+            {t('common.close')}
+          </Button>
+        </div>
+      }
+    >
+      <InspectorBlock title={t('common.description')}>
+        {entry.description ? (
+          <Markdown source={entry.description} />
+        ) : (
+          <p className="text-sm italic text-muted">
+            {locale === 'zh-CN' ? '暂无插件描述。' : 'No description provided.'}
+          </p>
+        )}
+      </InspectorBlock>
+
+      <InspectorBlock title={locale === 'zh-CN' ? '元数据' : 'Metadata'}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {meta.map((item) => (
+            <div key={item.label} className="min-w-0 rounded-xl border border-border bg-surface-secondary/50 px-3 py-2">
+              <div className="text-[10px] tracking-wide text-muted uppercase">{item.label}</div>
+              <div className="mt-0.5 truncate text-xs font-medium text-foreground">{item.value}</div>
+            </div>
+          ))}
+        </div>
+      </InspectorBlock>
+
+      {provided.length + requiredServices.length + optionalServices.length > 0 ? (
+        <InspectorBlock title={t('plugins.services')}>
+          <div className="space-y-2">
+            {provided.length ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-muted">{locale === 'zh-CN' ? '提供' : 'Provides'}</span>
+                {provided.map((service) => (
+                  <ToneChip key={`p-${service}`} tone="success">
+                    {service}
+                  </ToneChip>
+                ))}
+              </div>
+            ) : null}
+            {requiredServices.length ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-muted">{t('plugins.requiredServices')}</span>
+                {requiredServices.map((service) => (
+                  <ToneChip key={`r-${service}`} tone="warning">
+                    {service}
+                  </ToneChip>
+                ))}
+              </div>
+            ) : null}
+            {optionalServices.length ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-muted">{t('plugins.optionalServices')}</span>
+                {optionalServices.map((service) => (
+                  <ToneChip key={`o-${service}`} tone="neutral">
+                    {service}
+                  </ToneChip>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </InspectorBlock>
+      ) : null}
+
+      {keywords.length ? (
+        <InspectorBlock title={locale === 'zh-CN' ? '关键词' : 'Keywords'}>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {keywords.slice(0, 24).map((keyword) => (
+              <ToneChip key={keyword} tone="neutral">
+                #{keyword}
+              </ToneChip>
+            ))}
+          </div>
+        </InspectorBlock>
+      ) : null}
+
+      {links.length ? (
+        <InspectorBlock title={t('market.links')}>
+          <div className="flex flex-wrap items-center gap-2">
+            {links.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-secondary px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-accent/40 hover:text-accent"
+              >
+                <ExternalLink size={12} />
+                {link.label}
+              </a>
+            ))}
+          </div>
+        </InspectorBlock>
+      ) : null}
+    </Inspector>
   )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Installed packages helpers                                                 */
+/* -------------------------------------------------------------------------- */
+
+interface InstalledEntry {
+  name: string
+  pkg: PackageData
+  shortname: string
+  description: string
+  version?: string
+  status: 'active' | 'disabled' | 'failed'
+  configPath?: string
+  entry: MarketEntry
+}
+
+/**
+ * Build a minimal market entry from a locally installed package that is missing
+ * from the registry payload (private packages, local workspace packages, …) so
+ * the same inspector can still render it.
+ */
+function entryFromPackage(
+  name: string,
+  pkg: PackageData,
+  localize: (value: any) => string,
+  locale: Locale,
+  dependency?: DependencyInfo,
+): MarketEntry {
+  const short = pkg.shortname || shortName(name) || name
+  const version = pkg.package?.version ?? dependency?.resolved
+  const description = localize(pkg.manifest?.description) || localize(pkg.package?.description) || ''
+  const category = pkg.manifest?.category || 'other'
+  const license = typeof pkg.package.license === 'string' ? pkg.package.license : undefined
+  const object: MarketSearchObject = {
+    shortname: short,
+    package: pkg.package,
+    manifest: pkg.manifest,
+    category: pkg.manifest?.category,
+    license,
+    verified: false,
+  }
+  return {
+    name,
+    shortname: short,
+    object,
+    description,
+    category,
+    latest: version,
+    current: dependency?.resolved ?? version,
+    request: dependency?.request,
+    installed: true,
+    outdated: false,
+    searchText: [name, short, description, category, categoryLabel(category, locale)].join(' ').toLowerCase(),
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1054,15 +1188,18 @@ function DependenciesPanel({
 export default function MarketPage() {
   const { t, localize, locale } = useI18n()
   const connected = useConnected()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const marketPayload = useService<MarketPayload | null>('market')
-  const packages = useService<Record<string, PackageData> | null>('packages')
+  const packagesService = useService<Record<string, PackageData> | null>('packages')
   const dependencies = useService<DependenciesPayload | null>('dependencies')
+  const config = useService<LoaderConfig | null>('config')
 
   const [patched, setPatched] = useState<Record<string, MarketSearchObject>>({})
   const [live, setLive] = useState<LiveProgress | null>(null)
   const [searchInput, setSearchInput] = useState('')
+  const [installedQuery, setInstalledQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [installedOnly, setInstalledOnly] = useState(false)
   const [sort, setSort] = useState<SortKey>('default')
@@ -1071,22 +1208,25 @@ export default function MarketPage() {
   const [pending, setPending] = useState<string[] | null>(null)
   const [installTarget, setInstallTarget] = useState<InstallTarget | null>(null)
   const [versionChoice, setVersionChoice] = useState<VersionChoice>('latest')
-  const [detailName, setDetailName] = useState<string | null>(null)
   const [bulkUpdates, setBulkUpdates] = useState<Record<string, string> | null>(null)
 
   const query = useDebouncedValue(searchInput, 150)
-  const packagesMap = packages ?? EMPTY_PACKAGES
+  const packagesMap = packagesService ?? EMPTY_PACKAGES
   const dependenciesMap = dependencies ?? EMPTY_DEPENDENCIES
   const busy = pending !== null
 
-  const tab: TabKey = searchParams.get('tab') === 'deps' ? 'deps' : 'market'
-  const setTab = useCallback(
-    (key: TabKey) => {
+  /* ------------------------------ deep links ------------------------------- */
+
+  const tabParam = searchParams.get('tab')
+  const tab: TabKey = tabParam === 'installed' || tabParam === 'deps' ? tabParam : 'discover'
+  const pkgName = searchParams.get('pkg')
+
+  const updateParams = useCallback(
+    (mutate: (params: URLSearchParams) => void) => {
       setSearchParams(
         (previous) => {
           const next = new URLSearchParams(previous)
-          if (key === 'deps') next.set('tab', 'deps')
-          else next.delete('tab')
+          mutate(next)
           return next
         },
         { replace: true },
@@ -1094,6 +1234,28 @@ export default function MarketPage() {
     },
     [setSearchParams],
   )
+
+  const setTab = useCallback(
+    (key: TabKey) => {
+      updateParams((next) => {
+        if (key === 'discover') next.delete('tab')
+        else next.set('tab', key)
+        next.delete('pkg')
+      })
+    },
+    [updateParams],
+  )
+
+  const openDetails = useCallback(
+    (name: string) => {
+      updateParams((next) => next.set('pkg', name))
+    },
+    [updateParams],
+  )
+
+  const closeDetails = useCallback(() => {
+    updateParams((next) => next.delete('pkg'))
+  }, [updateParams])
 
   /* ---------------------------- live patch stream --------------------------- */
 
@@ -1219,10 +1381,70 @@ export default function MarketPage() {
     setVisible(PAGE_SIZE)
   }, [query, category, installedOnly, sort])
 
-  const detailEntry = useMemo(
-    () => allEntries.find((entry) => entry.name === detailName) ?? null,
-    [allEntries, detailName],
-  )
+  /* --------------------------- installed packages -------------------------- */
+
+  const plugins = useMemo(() => processPlugins(config), [config])
+
+  /** Resolve a package name / shortname to the first config node path. */
+  const configPaths = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const node of plugins.data) {
+      if (node.group) continue
+      if (node.name && !(node.name in map)) map[node.name] = node.path
+      const fullname = getFullName(node, packagesMap)
+      if (fullname && !(fullname in map)) map[fullname] = node.path
+    }
+    return map
+  }, [plugins, packagesMap])
+
+  const installedEntries = useMemo<InstalledEntry[]>(() => {
+    const result: InstalledEntry[] = []
+    for (const [name, pkg] of Object.entries(packagesMap)) {
+      // Ignore the pseudo root entry and anything without a package manifest.
+      if (!name || !pkg || pkg.name === '' || !pkg.package) continue
+      const short = pkg.shortname || shortName(name) || name
+      const description = localize(pkg.manifest?.description) || localize(pkg.package?.description) || ''
+      const statusValue: InstalledEntry['status'] = pkg.runtime?.failed
+        ? 'failed'
+        : pkg.runtime?.id
+          ? 'active'
+          : 'disabled'
+      const existing = allEntries.find((entry) => entry.name === name)
+      result.push({
+        name,
+        pkg,
+        shortname: short,
+        description,
+        version: pkg.package?.version,
+        status: statusValue,
+        configPath: configPaths[name] ?? configPaths[short],
+        entry: existing ?? entryFromPackage(name, pkg, localize, locale, dependenciesMap[name]),
+      })
+    }
+    result.sort((left, right) => (left.shortname || left.name).localeCompare(right.shortname || right.name))
+    return result
+  }, [packagesMap, allEntries, configPaths, dependenciesMap, localize, locale])
+
+  const installedFiltered = useMemo(() => {
+    const keyword = installedQuery.trim().toLowerCase()
+    if (!keyword) return installedEntries
+    return installedEntries.filter((item) =>
+      [item.name, item.shortname, item.description].join(' ').toLowerCase().includes(keyword),
+    )
+  }, [installedEntries, installedQuery])
+
+  const detailEntry = useMemo<MarketEntry | null>(() => {
+    if (!pkgName) return null
+    const existing = allEntries.find((entry) => entry.name === pkgName)
+    if (existing) return existing
+    const pkg = packagesMap[pkgName]
+    if (!pkg) return null
+    return entryFromPackage(pkgName, pkg, localize, locale, dependenciesMap[pkgName])
+  }, [pkgName, allEntries, packagesMap, dependenciesMap, localize, locale])
+
+  const detailConfigPath = detailEntry
+    ? configPaths[detailEntry.name] ?? configPaths[detailEntry.shortname] ?? undefined
+    : undefined
 
   /* --------------------------------- actions -------------------------------- */
 
@@ -1253,7 +1475,7 @@ export default function MarketPage() {
   )
 
   function askInstall(entry: MarketEntry, mode?: 'install' | 'update') {
-    setDetailName(null)
+    closeDetails()
     setInstallTarget({
       name: entry.name,
       mode: mode ?? (entry.installed ? 'update' : 'install'),
@@ -1265,7 +1487,7 @@ export default function MarketPage() {
   }
 
   function askRemove(name: string, current?: string, latest?: string) {
-    setDetailName(null)
+    closeDetails()
     setInstallTarget({ name, mode: 'uninstall', current, latest })
     setVersionChoice('latest')
   }
@@ -1323,6 +1545,11 @@ export default function MarketPage() {
     setSort('default')
   }
 
+  /** Open the plugin configuration inspector, falling back to the plugin list. */
+  function openConfig(path?: string) {
+    navigate(path ? `/plugins?plugin=${encodeURIComponent(path)}` : '/plugins')
+  }
+
   /* --------------------------------- render --------------------------------- */
 
   const filtersActive = !!query.trim() || category !== 'all' || installedOnly
@@ -1331,26 +1558,30 @@ export default function MarketPage() {
       ? `加载更多（剩余 ${formatNumber(filtered.length - visible)}）`
       : `Load more (${formatNumber(filtered.length - visible)} remaining)`
 
+  function renderAuthNotice() {
+    return (
+      <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
+        <Notice
+          title={locale === 'zh-CN' ? '需要登录才能访问插件市场' : 'Sign in to access the market'}
+          description={
+            locale === 'zh-CN'
+              ? '插件市场数据受权限保护，请使用管理员账户登录后重试。'
+              : 'Market data is protected. Sign in with an administrator account and try again.'
+          }
+        />
+      </div>
+    )
+  }
+
   function renderMarketResults() {
     if (marketPayload === null && !allEntries.length) {
-      return (
-        <div className="rounded-2xl border border-border bg-surface">
-          <Notice
-            title={locale === 'zh-CN' ? '需要登录才能访问插件市场' : 'Sign in to access the market'}
-            description={
-              locale === 'zh-CN'
-                ? '插件市场数据受权限保护，请使用管理员账户登录后重试。'
-                : 'Market data is protected. Sign in with an administrator account and try again.'
-            }
-          />
-        </div>
-      )
+      return renderAuthNotice()
     }
 
     if (!allEntries.length) {
       if (marketPayload === undefined) {
         return (
-          <div className="rounded-2xl border border-border bg-surface px-6 py-10">
+          <div className="rounded-2xl border border-border bg-surface/80 px-6 py-10 shadow-sm backdrop-blur">
             <LoadingState label={t('market.loading')} className="py-6" />
             <p className="text-center text-xs text-muted">{t('market.loadingHint')}</p>
             {scanning ? (
@@ -1371,7 +1602,7 @@ export default function MarketPage() {
       }
       if (failed > 0 || total === 0) {
         return (
-          <div className="rounded-2xl border border-border bg-surface">
+          <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
             <ErrorState
               title={t('market.failed')}
               description={t('market.failedHint')}
@@ -1382,7 +1613,7 @@ export default function MarketPage() {
       }
       if (scanning) {
         return (
-          <div className="rounded-2xl border border-border bg-surface px-6 py-10">
+          <div className="rounded-2xl border border-border bg-surface/80 px-6 py-10 shadow-sm backdrop-blur">
             <LoadingState label={t('market.loading')} className="py-6" />
             <div className="mx-auto mt-2 max-w-md">
               <MiniProgress value={scanRatio} />
@@ -1391,7 +1622,7 @@ export default function MarketPage() {
         )
       }
       return (
-        <div className="rounded-2xl border border-border bg-surface">
+        <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
           <EmptyState
             title={t('market.empty')}
             description={t('market.emptyHint')}
@@ -1425,7 +1656,7 @@ export default function MarketPage() {
         ) : null}
 
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-border bg-surface">
+          <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
             <EmptyState
               title={t('market.empty')}
               description={t('market.emptyHint')}
@@ -1449,7 +1680,7 @@ export default function MarketPage() {
                   index={index}
                   busy={busy}
                   actionsDisabled={!connected}
-                  onDetails={() => setDetailName(entry.name)}
+                  onDetails={() => openDetails(entry.name)}
                   onInstall={() => askInstall(entry)}
                   onRemove={() => askRemove(entry.name, entry.current, entry.latest)}
                 />
@@ -1473,6 +1704,110 @@ export default function MarketPage() {
           </>
         )}
       </>
+    )
+  }
+
+  function renderInstalled() {
+    if (packagesService === undefined) {
+      return (
+        <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
+          <LoadingState label={t('market.loading')} />
+        </div>
+      )
+    }
+    if (packagesService === null) {
+      return renderAuthNotice()
+    }
+    if (!installedEntries.length) {
+      return (
+        <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
+          <EmptyState title={t('market.installedEmpty')} description={t('market.installedHint')} icon={Package} />
+        </div>
+      )
+    }
+
+    return (
+      <div className="overflow-hidden rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
+          <SearchField
+            value={installedQuery}
+            onChange={setInstalledQuery}
+            aria-label={t('common.search')}
+            className="w-full sm:w-64"
+            variant="secondary"
+          >
+            <SearchField.Group>
+              <SearchField.SearchIcon />
+              <SearchField.Input placeholder={locale === 'zh-CN' ? '搜索已安装插件…' : 'Search installed plugins…'} />
+              <SearchField.ClearButton />
+            </SearchField.Group>
+          </SearchField>
+          <span className="text-xs text-muted">
+            {locale === 'zh-CN'
+              ? `${formatNumber(installedFiltered.length)} 个已安装插件`
+              : `${formatNumber(installedFiltered.length)} installed packages`}
+          </span>
+          <span className="ms-auto hidden text-[11px] text-muted lg:inline">{t('market.installedHint')}</span>
+        </div>
+
+        {installedFiltered.length === 0 ? (
+          <EmptyState title={t('market.empty')} description={t('market.emptyHint')} icon={Package} className="py-10" />
+        ) : (
+          <div className="divide-y divide-border/60">
+            {installedFiltered.map((item) => {
+              const tone = item.status === 'active' ? 'success' : item.status === 'failed' ? 'danger' : 'neutral'
+              const statusLabel =
+                item.status === 'active'
+                  ? t('plugins.status.active')
+                  : item.status === 'failed'
+                    ? t('plugins.status.failed')
+                    : t('plugins.status.disabled')
+              return (
+                <div
+                  key={item.name}
+                  className="flex flex-col gap-3 px-4 py-3 transition-colors hover:bg-foreground/[0.02] sm:flex-row sm:items-center"
+                >
+                  <PluginIcon pkg={item.pkg} name={item.shortname} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold text-foreground">{item.shortname || item.name}</span>
+                      {item.version ? <ToneChip tone="neutral">v{item.version}</ToneChip> : null}
+                      <ToneChip tone={tone}>{statusLabel}</ToneChip>
+                    </div>
+                    <div className="wc-mono mt-0.5 truncate text-[11px] text-muted">{item.name}</div>
+                    <p className="mt-1 line-clamp-1 text-xs text-muted">
+                      {item.description || (
+                        <span className="italic text-muted/60">
+                          {locale === 'zh-CN' ? '暂无插件描述。' : 'No description provided.'}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                    <Button size="sm" variant="ghost" onPress={() => openDetails(item.name)}>
+                      <ArrowUpRight size={13} />
+                      {t('market.viewDetails')}
+                    </Button>
+                    <Button size="sm" variant="secondary" onPress={() => openConfig(item.configPath)}>
+                      <Settings size={13} />
+                      {locale === 'zh-CN' ? '打开配置' : 'Open config'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger-soft"
+                      isDisabled={busy || !connected}
+                      onPress={() => askRemove(item.name, item.version, item.entry.latest)}
+                    >
+                      <Trash2 size={13} />
+                      {t('common.uninstall')}
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
     )
   }
 
@@ -1512,18 +1847,25 @@ export default function MarketPage() {
       <Tabs selectedKey={tab} onSelectionChange={(key) => setTab(String(key) as TabKey)} className="w-full">
         <Tabs.ListContainer>
           <Tabs.List aria-label={t('market.title')}>
-            <Tabs.Tab id="market">
-              {t('market.title')}
+            <Tabs.Tab id="discover">
+              <Store size={14} />
+              {t('market.tab.discover')}
+              <Tabs.Indicator />
+            </Tabs.Tab>
+            <Tabs.Tab id="installed">
+              <Package size={14} />
+              {t('market.tab.installed')}
               <Tabs.Indicator />
             </Tabs.Tab>
             <Tabs.Tab id="deps">
+              <Layers size={14} />
               {t('market.deps')}
               <Tabs.Indicator />
             </Tabs.Tab>
           </Tabs.List>
         </Tabs.ListContainer>
 
-        <Tabs.Panel id="market" className="pt-4">
+        <Tabs.Panel id="discover" className="pt-4">
           {marketPayload === null && !allEntries.length ? (
             renderMarketResults()
           ) : (
@@ -1542,7 +1884,7 @@ export default function MarketPage() {
                 total={allEntries.length}
               />
               {scanning ? (
-                <div className="mb-4 rounded-2xl border border-border bg-surface p-3">
+                <div className="mb-4 rounded-2xl border border-border bg-surface/80 p-3 shadow-sm backdrop-blur">
                   <div className="mb-2 flex items-center justify-between text-[11px] text-muted">
                     <span>{t('market.progress', { done: formatNumber(progress), total: formatNumber(total) })}</span>
                     {failed > 0 ? (
@@ -1559,6 +1901,10 @@ export default function MarketPage() {
           )}
         </Tabs.Panel>
 
+        <Tabs.Panel id="installed" className="pt-4">
+          {renderInstalled()}
+        </Tabs.Panel>
+
         <Tabs.Panel id="deps" className="pt-4">
           <DependenciesPanel
             dependencies={dependencies}
@@ -1571,19 +1917,21 @@ export default function MarketPage() {
         </Tabs.Panel>
       </Tabs>
 
-      <DetailsModal
+      <PackageInspector
+        open={!!pkgName}
+        name={pkgName}
         entry={detailEntry}
         registry={marketPayload?.registry}
-        busy={busy || !connected}
-        onClose={() => setDetailName(null)}
+        busy={busy}
+        connected={connected}
+        onClose={closeDetails}
         onInstall={(mode) => {
-          if (!detailEntry) return
-          askInstall(detailEntry, mode)
+          if (detailEntry) askInstall(detailEntry, mode)
         }}
         onRemove={() => {
-          if (!detailEntry) return
-          askRemove(detailEntry.name, detailEntry.current, detailEntry.latest)
+          if (detailEntry) askRemove(detailEntry.name, detailEntry.current, detailEntry.latest)
         }}
+        onOpenConfig={detailEntry?.installed ? () => openConfig(detailConfigPath) : undefined}
       />
 
       <InstallModal

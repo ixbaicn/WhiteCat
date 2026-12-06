@@ -195,3 +195,135 @@ body {
 .wc-mono {
   font-family: var(--font-mono);
 }
+
+/* ---------------------------------------------------------------------------
+ * WhiteCat Console v2 — distinctive shell theme & layout primitives
+ * ------------------------------------------------------------------------- */
+
+:root {
+  /* Brand accent: violet instead of HeroUI's default blue. */
+  --accent: oklch(0.58 0.205 293);
+  --accent-foreground: oklch(0.99 0 0);
+  --radius: 0.75rem;
+}
+
+:root,
+[data-theme="light"] {
+  --background: oklch(0.974 0.006 286);
+  --surface: oklch(0.999 0.001 286);
+  --surface-secondary: oklch(0.955 0.006 286);
+}
+
+[data-theme="dark"] {
+  --background: oklch(0.162 0.008 286);
+  --surface: oklch(0.203 0.009 286);
+  --surface-secondary: oklch(0.235 0.01 286);
+}
+
+/* Ambient canvas: soft brand mesh instead of a flat admin background. */
+.wc-canvas {
+  position: relative;
+  background:
+    radial-gradient(58% 42% at 8% -8%, color-mix(in oklab, var(--accent) 12%, transparent), transparent 70%),
+    radial-gradient(46% 36% at 100% 0%, color-mix(in oklab, oklch(0.72 0.14 200) 10%, transparent), transparent 70%),
+    var(--background);
+}
+
+.wc-canvas::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.4;
+  background-image: radial-gradient(color-mix(in oklab, var(--foreground) 8%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent 60%);
+}
+
+/* Top navigation pills. */
+.wc-nav-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.9rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+  transition: color 0.18s ease, background-color 0.18s ease;
+  white-space: nowrap;
+}
+
+.wc-nav-item:hover {
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+.wc-nav-item[data-active="true"] {
+  color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+
+/* Bento grid. */
+.wc-bento {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+
+.wc-bento > * {
+  min-width: 0;
+}
+
+/* Drag & drop affordances for plugin cards / group lanes. */
+.wc-drag-source {
+  opacity: 0.45;
+  transform: scale(0.98);
+}
+
+.wc-drop-zone {
+  outline: 2px dashed color-mix(in oklab, var(--accent) 45%, transparent);
+  outline-offset: 4px;
+  background: color-mix(in oklab, var(--accent) 5%, transparent);
+  border-radius: 1rem;
+}
+
+.wc-dragging,
+.wc-dragging * {
+  cursor: grabbing !important;
+}
+
+/* Command palette section heading. */
+.wc-palette-section {
+  padding: 0.75rem 0.75rem 0.25rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.wc-palette-item[data-active="true"] {
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+
+/* Sticky inspector footer. */
+.wc-inspector-footer {
+  border-top: 1px solid var(--border);
+  background: color-mix(in oklab, var(--surface) 92%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+/* Thin page section separators. */
+.wc-hairline {
+  border-color: color-mix(in oklab, var(--border) 70%, transparent);
+}
+
+/* Mobile bottom navigation safe area. */
+.wc-bottom-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}

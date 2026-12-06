@@ -1,745 +1,572 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Avatar, Button, Card, Chip } from '@heroui/react'
+import { Button, Spinner } from '@heroui/react'
 import {
   Activity,
-  AlertTriangle,
-  Blocks,
+  ArrowUpRight,
   Bot,
+  Blocks,
   Cpu,
-  MemoryStick,
+  PackagePlus,
+  Pause,
+  Play,
   RefreshCw,
   ScrollText,
-  Server,
   Settings,
   Store,
-  type LucideIcon,
+  TriangleAlert,
+  Zap,
 } from 'lucide-react'
+import { useI18n } from '../lib/i18n'
 import { useConnection, useService } from '../lib/console'
-import { useI18n, type MessageKey } from '../lib/i18n'
-import { getStatus, processPlugins } from '../lib/plugin'
-import type {
-  BotData,
-  ConnectionStatus,
-  EnvInfoPayload,
-  LoaderConfig,
-  LogRecord,
-  PackageData,
-  StatusPayload,
-} from '../lib/types'
-import { cn, formatClock, formatDuration, formatNumber, formatPercent , stripAnsi } from '../lib/utils'
-import {
-  EmptyState,
-  ErrorState,
-  InfoRow,
-  LoadingState,
-  PageHeader,
-  Section,
-  SkeletonRows,
-  StatCard,
-  ToneChip,
-} from '../components/ui'
+import { getFullName, getStatus, processPlugins } from '../lib/plugin'
+import type { BotData, EnvInfoPayload, LogRecord, PackageData, StatusPayload } from '../lib/types'
+import { cn, formatClock, formatNumber, formatPercent, stripAnsi } from '../lib/utils'
+import { PluginIcon } from '../components/plugin-icon'
+import { EmptyState, ErrorState, LoadingState, ToneChip } from '../components/ui'
 
-/** Number of live metric samples kept for the dashboard sparkline. */
-const HISTORY_LIMIT = 40
-/** Sampling grace period before an absent status service is reported as unavailable. */
-const STATUS_GRACE_MS = 1500
-
-const CHART_WIDTH = 320
-const CHART_HEIGHT = 112
-const CHART_PADDING = 8
-
-const EMPTY_PACKAGES: Record<string, PackageData> = {}
-
-const CONNECTION_LABEL: Record<ConnectionStatus, MessageKey> = {
-  connecting: 'connection.connecting',
-  connected: 'connection.connected',
-  reconnecting: 'connection.reconnecting',
-  closed: 'connection.closed',
-}
-
-const LOG_LEVEL_META: Record<
-  LogRecord['type'],
-  { color: 'accent' | 'success' | 'warning' | 'danger' | 'default'; label: MessageKey }
-> = {
-  success: { color: 'success', label: 'logs.level.success' },
-  info: { color: 'accent', label: 'logs.level.info' },
-  warn: { color: 'warning', label: 'logs.level.warn' },
-  error: { color: 'danger', label: 'logs.level.error' },
-  debug: { color: 'default', label: 'logs.level.debug' },
-}
-
-const QUICK_ACTIONS: Array<{ to: string; label: MessageKey; icon: LucideIcon }> = [
-  { to: '/plugins', label: 'nav.plugins', icon: Blocks },
-  { to: '/market', label: 'nav.market', icon: Store },
-  { to: '/logs', label: 'nav.logs', icon: ScrollText },
-  { to: '/settings', label: 'nav.settings', icon: Settings },
-]
-
-interface LoadSample {
-  timestamp: number
+interface Sample {
+  at: number
   cpuApp: number
   cpuTotal: number
-  memory: number
+  memApp: number
+  memTotal: number
 }
 
-/** The status provider already reports ratios in the 0..1 range. */
-function clampRatio(value: number | undefined): number {
-  if (value == null || Number.isNaN(value)) return 0
-  return Math.min(Math.max(value, 0), 1)
-}
-
-function readSample(payload: StatusPayload): LoadSample {
-  return {
-    timestamp: Date.now(),
-    cpuApp: clampRatio(payload.cpu?.[0]),
-    cpuTotal: clampRatio(payload.cpu?.[1]),
-    memory: clampRatio(payload.memory?.[1]),
-  }
-}
-
-function usageTone(value: number): 'accent' | 'warning' | 'danger' {
-  if (value >= 0.85) return 'danger'
-  if (value >= 0.65) return 'warning'
-  return 'accent'
-}
-
-function connectionTone(status: ConnectionStatus): 'success' | 'warning' | 'danger' {
-  if (status === 'connected') return 'success'
-  if (status === 'closed') return 'danger'
-  return 'warning'
-}
-
-function connectionDot(status: ConnectionStatus): string {
-  if (status === 'connected') return 'bg-emerald-500'
-  if (status === 'closed') return 'bg-rose-500'
-  return 'bg-amber-500'
-}
-
-function buildChartPath(values: number[], close: boolean): string {
-  if (values.length === 0) return ''
-  const innerHeight = CHART_HEIGHT - CHART_PADDING * 2
-  const points = values.map((value, index) => {
-    const x = values.length === 1 ? CHART_WIDTH : (index / (values.length - 1)) * CHART_WIDTH
-    const y = CHART_PADDING + (1 - clampRatio(value)) * innerHeight
-    return `${index === 0 ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`
-  })
-  const line = points.join(' ')
-  if (!close) return line
-  return `${line} L${CHART_WIDTH},${CHART_HEIGHT - CHART_PADDING} L0,${CHART_HEIGHT - CHART_PADDING} Z`
-}
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return false
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  })
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
-    setReduced(query.matches)
-    const listener = (event: MediaQueryListEvent) => setReduced(event.matches)
-    query.addEventListener('change', listener)
-    return () => query.removeEventListener('change', listener)
-  }, [])
-
-  return reduced
-}
-
-function SectionTitle({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+function Bento({
+  title,
+  icon,
+  actions,
+  children,
+  className,
+  eyebrow,
+}: {
+  title?: ReactNode
+  icon?: ReactNode
+  actions?: ReactNode
+  children: ReactNode
+  className?: string
+  eyebrow?: ReactNode
+}) {
   return (
-    <span className="flex items-center gap-2">
-      <Icon size={15} strokeWidth={1.9} className="text-muted" aria-hidden />
-      {label}
-    </span>
+    <section
+      className={cn(
+        'relative flex flex-col overflow-hidden rounded-3xl border border-border bg-surface/85 shadow-sm backdrop-blur-sm',
+        className,
+      )}
+    >
+      {title ? (
+        <header className="flex items-center gap-2 px-5 pt-4">
+          {icon ? <span className="text-muted">{icon}</span> : null}
+          <div className="min-w-0 flex-1">
+            {eyebrow ? <div className="text-[10px] font-semibold tracking-[0.14em] text-muted uppercase">{eyebrow}</div> : null}
+            <h2 className="truncate text-sm font-semibold text-foreground">{title}</h2>
+          </div>
+          {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
+        </header>
+      ) : null}
+      <div className="flex min-h-0 flex-1 flex-col p-5 pt-3">{children}</div>
+    </section>
   )
 }
 
-function SystemLoadChart({ samples }: { samples: LoadSample[] }) {
-  const { t, locale } = useI18n()
-  const latest = samples.length > 0 ? samples[samples.length - 1] : undefined
-  const hasSeries = samples.length >= 2
-
-  const cpuAppValues = samples.map((sample) => sample.cpuApp)
-  const cpuTotalValues = samples.map((sample) => sample.cpuTotal)
-  const memoryValues = samples.map((sample) => sample.memory)
-
-  const legend = [
-    {
-      key: 'cpuApp',
-      dot: 'bg-accent',
-      label: locale === 'zh-CN' ? 'CPU · 本进程' : 'CPU · process',
-      value: latest?.cpuApp,
-    },
-    {
-      key: 'cpuTotal',
-      dot: 'bg-sky-500',
-      label: locale === 'zh-CN' ? 'CPU · 系统' : 'CPU · system',
-      value: latest?.cpuTotal,
-    },
-    {
-      key: 'memory',
-      dot: 'bg-emerald-500',
-      label: t('dashboard.memory'),
-      value: latest?.memory,
-    },
-  ] as const
-
-  const gridValues = [0, 0.25, 0.5, 0.75, 1]
-
+function HealthRing({ score, size = 128 }: { score: number; size?: number }) {
+  const radius = size / 2 - 9
+  const circumference = 2 * Math.PI * radius
+  const offset = circumference * (1 - Math.max(0, Math.min(score, 100)) / 100)
+  const tone = score >= 80 ? 'text-emerald-500' : score >= 55 ? 'text-amber-500' : 'text-rose-500'
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        {legend.map((item) => (
-          <div key={item.key} className="flex items-center gap-2 text-xs">
-            <span className={cn('size-2 rounded-full', item.dot)} aria-hidden />
-            <span className="text-muted">{item.label}</span>
-            <span className="font-mono text-[11px] font-medium text-foreground tabular-nums">
-              {item.value == null ? '—' : formatPercent(item.value)}
-            </span>
-          </div>
-        ))}
-        <span className="ms-auto hidden text-[11px] text-muted tabular-nums sm:block">
-          {latest ? formatClock(latest.timestamp) : '—'}
-        </span>
-      </div>
-
-      <div className="relative h-36 w-full overflow-hidden rounded-xl bg-surface-secondary/40">
-        <svg
-          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-          preserveAspectRatio="none"
-          className="absolute inset-0 h-full w-full"
-          role="img"
-          aria-label={locale === 'zh-CN' ? 'CPU 与内存使用率趋势' : 'CPU and memory usage trend'}
-        >
-          <g className="text-foreground/10">
-            {gridValues.map((value) => {
-              const y = CHART_PADDING + (1 - value) * (CHART_HEIGHT - CHART_PADDING * 2)
-              return (
-                <line
-                  key={value}
-                  x1={0}
-                  x2={CHART_WIDTH}
-                  y1={y}
-                  y2={y}
-                  stroke="currentColor"
-                  strokeWidth={1}
-                  vectorEffect="non-scaling-stroke"
-                />
-              )
-            })}
-          </g>
-
-          {hasSeries ? (
-            <>
-              <g className="text-sky-500">
-                <path
-                  d={buildChartPath(cpuTotalValues, false)}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.5}
-                  strokeDasharray="4 3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </g>
-              <g className="text-accent">
-                <path d={buildChartPath(cpuAppValues, true)} fill="currentColor" fillOpacity={0.14} stroke="none" />
-                <path
-                  d={buildChartPath(cpuAppValues, false)}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </g>
-              <g className="text-emerald-500">
-                <path d={buildChartPath(memoryValues, true)} fill="currentColor" fillOpacity={0.1} stroke="none" />
-                <path
-                  d={buildChartPath(memoryValues, false)}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </g>
-            </>
-          ) : null}
-        </svg>
-
-        {!hasSeries ? (
-          <div className="absolute inset-0 flex items-center justify-center text-xs text-muted">
-            {locale === 'zh-CN' ? '正在采集采样点…' : 'Collecting samples…'}
-          </div>
-        ) : null}
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={9} className="stroke-foreground/8" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          strokeWidth={9}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          className={cn('transition-[stroke-dashoffset] duration-700', tone)}
+          stroke="currentColor"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-2xl font-semibold tracking-tight text-foreground">{Math.round(score)}</span>
+        <span className="text-[10px] text-muted">/ 100</span>
       </div>
     </div>
   )
 }
 
-/** `bot.toJSON()` returns a Satori `Login` whose user object carries name/avatar. */
-interface BotUserLike {
-  name?: string
-  username?: string
-  avatar?: string
-}
-
-function botUser(bot: BotData): BotUserLike | undefined {
-  const user = bot.user
-  return user && typeof user === 'object' ? (user as BotUserLike) : undefined
-}
-
-function botDisplayName(bot: BotData): string {
-  const user = botUser(bot)
-  return bot.username || user?.name || user?.username || bot.selfId
-}
-
-function botAvatarUrl(bot: BotData): string | undefined {
-  const user = botUser(bot)
-  return bot.avatar || user?.avatar
-}
-
-function BotAvatar({ bot }: { bot: BotData }) {
-  const avatar = botAvatarUrl(bot)
-  if (avatar) {
-    return (
-      <Avatar className="size-10 shrink-0 rounded-xl">
-        <Avatar.Image alt={botDisplayName(bot)} src={avatar} />
-        <Avatar.Fallback>
-          <Bot size={18} strokeWidth={1.9} aria-hidden />
-        </Avatar.Fallback>
-      </Avatar>
-    )
-  }
-  return (
-    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
-      <Bot size={20} strokeWidth={1.9} aria-hidden />
-    </span>
-  )
-}
-
-function BotCard({ bot }: { bot: BotData }) {
+function LoadChart({ history }: { history: Sample[] }) {
   const { t } = useI18n()
-  const online = bot.status === 1
-  const name = botDisplayName(bot)
-  const paths = Array.isArray(bot.paths) ? bot.paths.filter(Boolean) : []
+  const [metric, setMetric] = useState<'cpu' | 'memory'>('cpu')
+  const width = 620
+  const height = 168
+  const padding = 6
+
+  const series = useMemo(() => {
+    const values = history.map((sample) => (metric === 'cpu' ? sample.cpuTotal : sample.memTotal))
+    if (!values.length) values.push(0)
+    const max = Math.max(0.15, ...values)
+    return values.map((value, index) => {
+      const x = padding + (index / Math.max(values.length - 1, 1)) * (width - padding * 2)
+      const y = height - padding - (Math.min(value, max) / max) * (height - padding * 2)
+      return [x, y] as const
+    })
+  }, [history, metric])
+
+  const path = series.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
+  const area = `${path} L${width - padding},${height - padding} L${padding},${height - padding} Z`
+  const latest = history[history.length - 1]
+  const value = latest ? (metric === 'cpu' ? latest.cpuTotal : latest.memTotal) : 0
+  const appValue = latest ? (metric === 'cpu' ? latest.cpuApp : latest.memApp) : 0
+  const gradientId = `wc-load-${metric}`
 
   return (
-    <Card className="gap-3 rounded-2xl border border-border bg-surface-secondary/50 p-4 shadow-none">
-      <Card.Header>
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <BotAvatar bot={bot} />
-            <div className="min-w-0">
-              <Card.Title className="truncate" title={name}>
-                {name}
-              </Card.Title>
-              <Card.Description className="truncate font-mono text-[11px]">
-                {bot.platform} · {bot.selfId}
-              </Card.Description>
-            </div>
-          </div>
-          <ToneChip tone={online ? 'success' : 'neutral'} className="shrink-0">
-            <span
-              className={cn('size-1.5 rounded-full', online ? 'bg-emerald-500' : 'bg-foreground/35')}
-              aria-hidden
-            />
-            {t(online ? 'common.online' : 'common.offline')}
-          </ToneChip>
-        </div>
-      </Card.Header>
-
-      <Card.Content className="mt-1">
-        {bot.error ? (
-          <div className="flex items-start gap-1.5 rounded-lg bg-rose-500/10 px-2.5 py-1.5 text-[11px] leading-4 text-rose-500">
-            <AlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden />
-            <span className="line-clamp-2 break-all" title={bot.error}>
-              {bot.error}
-            </span>
-          </div>
-        ) : null}
-
+    <div className="flex h-full flex-col">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <div className="mb-1 text-[10px] font-medium tracking-wide text-muted uppercase">
-            {t('dashboard.messagesPerMin')}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg bg-surface px-2.5 py-1.5">
-              <div className="text-[10px] text-muted">{t('dashboard.sent')}</div>
-              <div className="mt-0.5 text-sm font-semibold text-foreground tabular-nums">
-                {formatNumber(bot.messageSent)}
-              </div>
-            </div>
-            <div className="rounded-lg bg-surface px-2.5 py-1.5">
-              <div className="text-[10px] text-muted">{t('dashboard.received')}</div>
-              <div className="mt-0.5 text-sm font-semibold text-foreground tabular-nums">
-                {formatNumber(bot.messageReceived)}
-              </div>
-            </div>
+          <div className="text-2xl font-semibold tracking-tight text-foreground">{formatPercent(value)}</div>
+          <div className="text-[11px] text-muted">
+            {t('dashboard.appUsage')} {formatPercent(appValue)}
           </div>
         </div>
-
-        {paths.length > 0 ? (
-          <div className="mt-1 flex flex-wrap items-center gap-1">
-            {paths.slice(0, 3).map((path) => (
-              <span
-                key={path}
-                className="max-w-full truncate rounded-md bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted"
-                title={path}
-              >
-                {path}
-              </span>
+        <div className="flex rounded-full border border-border bg-background-secondary/60 p-0.5 text-[11px]">
+          {(['cpu', 'memory'] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setMetric(item)}
+              className={cn(
+                'rounded-full px-3 py-1 font-medium transition-colors',
+                metric === item ? 'bg-accent text-white' : 'text-muted hover:text-foreground',
+              )}
+            >
+              {item === 'cpu' ? t('dashboard.metricCpu') : t('dashboard.metricMemory')}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1">
+        <svg viewBox={`0 0 ${width} ${height}`} className="h-full w-full" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="currentColor" stopOpacity="0.28" />
+              <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <g className="text-accent">
+            {[0.25, 0.5, 0.75].map((ratio) => (
+              <line
+                key={ratio}
+                x1={padding}
+                x2={width - padding}
+                y1={padding + ratio * (height - padding * 2)}
+                y2={padding + ratio * (height - padding * 2)}
+                className="stroke-foreground/8"
+                strokeDasharray="3 6"
+              />
             ))}
-            {paths.length > 3 ? <span className="text-[10px] text-muted">+{paths.length - 3}</span> : null}
-          </div>
-        ) : null}
-      </Card.Content>
-    </Card>
+            <path d={area} fill={`url(#${gradientId})`} />
+            <path d={path} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" />
+          </g>
+        </svg>
+      </div>
+      <div className="mt-2 flex items-center justify-between text-[10px] text-muted">
+        <span>{t('dashboard.load')}</span>
+        <span>{history.length} samples</span>
+      </div>
+    </div>
   )
 }
 
-function LogRow({ record }: { record: LogRecord }) {
+function QuickActions({ onNavigate }: { onNavigate(to: string): void }) {
   const { t } = useI18n()
-  const meta = LOG_LEVEL_META[record.type] ?? LOG_LEVEL_META.info
-  return (
-    <li className="flex flex-col gap-1 px-0.5 py-2.5 sm:flex-row sm:items-center sm:gap-3">
-      <div className="flex shrink-0 items-center gap-2.5">
-        <span className="w-14 font-mono text-[11px] text-muted tabular-nums">{formatClock(record.timestamp)}</span>
-        <Chip color={meta.color} size="sm" variant="soft" className="min-w-16 justify-center">
-          {t(meta.label)}
-        </Chip>
-        <span className="hidden max-w-[140px] truncate font-mono text-[11px] text-muted sm:block sm:w-28">
-          {record.name}
-        </span>
-      </div>
-      <span className="min-w-0 flex-1 truncate text-xs text-foreground" title={stripAnsi(record.content)}>
-        {stripAnsi(record.content)}
-      </span>
-    </li>
-  )
-}
-
-function EnvironmentGroups({ envinfo, loading }: { envinfo?: EnvInfoPayload; loading: boolean }) {
-  const { t } = useI18n()
-
-  if (!envinfo) {
-    if (loading) return <SkeletonRows rows={4} />
-    return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-xl bg-surface-secondary/40 px-4 py-8 text-center">
-        <Server size={18} strokeWidth={1.8} className="text-muted" aria-hidden />
-        <div className="text-xs text-muted">{t('common.noData')}</div>
-      </div>
-    )
-  }
-
-  const groups = [
-    { key: 'system', title: t('dashboard.system'), values: envinfo.system, mono: false },
-    { key: 'binaries', title: t('dashboard.binaries'), values: envinfo.binaries, mono: true },
-    { key: 'koishi', title: t('dashboard.versions'), values: envinfo.koishi, mono: true },
+  const actions = [
+    { key: 'add', label: t('dashboard.quickAdd'), icon: PackagePlus, to: '/plugins?add=1', tone: 'bg-accent/10 text-accent' },
+    { key: 'market', label: t('dashboard.quickMarket'), icon: Store, to: '/market', tone: 'bg-sky-500/10 text-sky-500' },
+    { key: 'logs', label: t('dashboard.quickLogs'), icon: ScrollText, to: '/logs', tone: 'bg-emerald-500/10 text-emerald-500' },
+    { key: 'settings', label: t('dashboard.quickSettings'), icon: Settings, to: '/settings', tone: 'bg-amber-500/10 text-amber-500' },
   ]
-
   return (
-    <div className="space-y-4">
-      {groups.map((group) => {
-        const entries = Object.entries(group.values ?? {})
+    <div className="grid grid-cols-2 gap-2">
+      {actions.map((action) => {
+        const Icon = action.icon
         return (
-          <div key={group.key}>
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold tracking-[0.12em] text-muted uppercase">{group.title}</span>
-              <span className="text-[10px] text-muted/70 tabular-nums">{entries.length}</span>
-            </div>
-            {entries.length === 0 ? (
-              <div className="py-1.5 text-xs text-muted">{t('common.noData')}</div>
-            ) : (
-              entries.map(([name, value]) => (
-                <InfoRow key={name} label={name}>
-                  <span className={cn(group.mono && 'font-mono')}>{value || '—'}</span>
-                </InfoRow>
-              ))
-            )}
-          </div>
+          <button
+            key={action.key}
+            type="button"
+            onClick={() => onNavigate(action.to)}
+            className="group flex flex-col items-start gap-2 rounded-2xl border border-border bg-background-secondary/40 p-3 text-left transition-colors hover:border-accent/40 hover:bg-background-secondary/70"
+          >
+            <span className={cn('flex size-8 items-center justify-center rounded-xl', action.tone)}>
+              <Icon size={16} />
+            </span>
+            <span className="text-xs font-medium text-foreground">{action.label}</span>
+          </button>
         )
       })}
     </div>
   )
 }
 
-export default function DashboardPage() {
-  const { t, locale } = useI18n()
-  const navigate = useNavigate()
-  const connection = useConnection()
-  const reducedMotion = usePrefersReducedMotion()
+function BotTile({ bot, onOpenPlugin }: { bot: BotData; onOpenPlugin?(path: string): void }) {
+  const { t } = useI18n()
+  const online = bot.status === 1
+  const name = bot.username || bot.user?.name || bot.selfId
+  const path = bot.paths?.[0]
+  return (
+    <button
+      type="button"
+      disabled={!path}
+      onClick={() => path && onOpenPlugin?.(path)}
+      className={cn(
+        'flex w-full items-center gap-3 rounded-2xl border border-border bg-background-secondary/40 p-3 text-left transition-colors',
+        path && 'hover:border-accent/40 hover:bg-background-secondary/70',
+        !path && 'cursor-default',
+      )}
+    >
+      <span className="relative">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-sky-500/10 text-sky-500">
+          <Bot size={18} />
+        </span>
+        <span
+          className={cn(
+            'absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-surface',
+            online ? 'bg-emerald-500' : 'bg-zinc-400',
+          )}
+        />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-semibold text-foreground">{name}</span>
+        <span className="block truncate text-[10px] text-muted">
+          {bot.platform} · {online ? t('common.online') : t('common.offline')}
+        </span>
+      </span>
+      <span className="shrink-0 text-right text-[10px] text-muted">
+        <span className="block text-foreground">{formatNumber(bot.messageReceived)}</span>
+        {t('dashboard.received')}
+      </span>
+      {path ? <ArrowUpRight size={13} className="shrink-0 text-muted" /> : null}
+    </button>
+  )
+}
 
+function LogFeed({ logs, paused, onTogglePause }: { logs: LogRecord[]; paused: boolean; onTogglePause(): void }) {
+  const { t } = useI18n()
+  const visible = logs.slice(-7)
+  const colors: Record<string, string> = {
+    success: 'bg-emerald-500',
+    info: 'bg-sky-500',
+    warn: 'bg-amber-500',
+    error: 'bg-rose-500',
+    debug: 'bg-zinc-400',
+  }
+  return (
+    <div className="flex h-full flex-col">
+      <div className="mb-2 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onTogglePause}
+          className="flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[10px] text-muted transition-colors hover:text-foreground"
+        >
+          {paused ? <Play size={10} /> : <Pause size={10} />}
+          {paused ? t('dashboard.resumeFeed') : t('dashboard.pauseFeed')}
+        </button>
+        {paused ? <ToneChip tone="warning">{t('logs.paused')}</ToneChip> : <ToneChip tone="success">{t('logs.following')}</ToneChip>}
+      </div>
+      <div className="min-h-0 flex-1 space-y-1.5 overflow-hidden">
+        {visible.length === 0 ? (
+          <div className="py-6 text-center text-xs text-muted">{t('logs.empty')}</div>
+        ) : (
+          visible.map((record, index) => (
+            <div key={`${record.timestamp}-${index}`} className="flex items-start gap-2 text-[11px]">
+              <span className="mt-1 flex items-center gap-1.5">
+                <span className={cn('size-1.5 rounded-full', colors[record.type] ?? 'bg-zinc-400')} />
+                <span className="wc-mono text-muted">{formatClock(record.timestamp)}</span>
+              </span>
+              <span className="wc-mono w-14 shrink-0 truncate text-muted">{record.name}</span>
+              <span className="line-clamp-1 min-w-0 flex-1 text-foreground/90">{stripAnsi(record.content)}</span>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default function DashboardPage() {
+  const { t } = useI18n()
+  const navigate = useNavigate()
   const status = useService<StatusPayload>('status')
   const envinfo = useService<EnvInfoPayload>('envinfo')
-  const logs = useService<LogRecord[]>('logs')
-  const config = useService<LoaderConfig>('config')
+  const logs = useService<LogRecord[]>('logs') ?? []
+  const config = useService('config')
   const packages = useService<Record<string, PackageData>>('packages')
-
-  const isConnected = connection.status === 'connected'
-  const connectionLabel = t(CONNECTION_LABEL[connection.status])
-
-  const [history, setHistory] = useState<LoadSample[]>([])
+  const services = useService<Record<string, any>>('services')
+  const connection = useConnection()
+  const packagesMap = packages ?? {}
+  const plugins = useMemo(() => processPlugins(config), [config])
+  const [history, setHistory] = useState<Sample[]>([])
+  const [feedPaused, setFeedPaused] = useState(false)
+  const [feedLogs, setFeedLogs] = useState<LogRecord[]>([])
   const [refreshing, setRefreshing] = useState(false)
-  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastStatus = useRef<string>('')
 
-  // Give the backend a moment to push the status service after connecting, so a
-  // missing plugin is reported as an error instead of a one-frame flash.
-  const [graceElapsed, setGraceElapsed] = useState(false)
-  useEffect(() => {
-    setGraceElapsed(false)
-    if (!isConnected) return
-    const timer = setTimeout(() => setGraceElapsed(true), STATUS_GRACE_MS)
-    return () => clearTimeout(timer)
-  }, [isConnected, connection.connectedAt])
-
-  // The status provider pushes a fresh payload every few seconds: append one
-  // sample per payload and keep the sparkline bounded.
   useEffect(() => {
     if (!status) return
-    setHistory((previous) => [...previous, readSample(status)].slice(-HISTORY_LIMIT))
-  }, [status])
-
-  const handleRefresh = useCallback(() => {
-    if (status) {
-      setHistory((previous) => [...previous, readSample(status)].slice(-HISTORY_LIMIT))
-    }
-    setRefreshing(true)
-    if (refreshTimer.current) clearTimeout(refreshTimer.current)
-    refreshTimer.current = setTimeout(() => setRefreshing(false), 700)
+    const json = JSON.stringify(status.cpu) + JSON.stringify(status.memory)
+    if (json === lastStatus.current) return
+    lastStatus.current = json
+    setHistory((current) => [
+      ...current.slice(-39),
+      {
+        at: Date.now(),
+        cpuApp: status.cpu?.[0] ?? 0,
+        cpuTotal: status.cpu?.[1] ?? 0,
+        memApp: status.memory?.[0] ?? 0,
+        memTotal: status.memory?.[1] ?? 0,
+      },
+    ])
   }, [status])
 
   useEffect(() => {
-    return () => {
-      if (refreshTimer.current) clearTimeout(refreshTimer.current)
-    }
-  }, [])
+    if (feedPaused) return
+    setFeedLogs(logs.slice(-7))
+  }, [logs, feedPaused])
 
-  const botList = useMemo(() => (status ? Object.values(status.bots ?? {}) : []), [status])
-  const onlineBots = botList.filter((bot) => bot.status === 1).length
-  const botPlatforms = useMemo(
-    () => Array.from(new Set(botList.map((bot) => bot.platform).filter(Boolean))),
-    [botList],
-  )
-
-  const pluginStats = useMemo(() => {
-    const processed = processPlugins(config)
-    const packageMap = packages ?? EMPTY_PACKAGES
+  const stats = useMemo(() => {
+    const pluginNodes = plugins.data.filter((node) => !node.group)
     let active = 0
-    let failed = 0
-    let total = 0
-    for (const node of processed.data) {
-      if (node.group) continue
-      total += 1
-      const health = getStatus(node, packageMap)
-      if (health === 'active') active += 1
-      else if (health === 'failed') failed += 1
+    let disabled = 0
+    const failing: Array<{ node: (typeof pluginNodes)[number]; name: string; pkg?: PackageData }> = []
+    for (const node of pluginNodes) {
+      const health = getStatus(node, packagesMap)
+      if (node.disabled) disabled += 1
+      else active += 1
+      if (health === 'failed' || packagesMap[getFullName(node, packagesMap) ?? '']?.runtime?.failed) {
+        const fullName = getFullName(node, packagesMap)
+        failing.push({ node, name: node.label || node.name, pkg: fullName ? packagesMap[fullName] : undefined })
+      }
     }
-    return { active, failed, total }
-  }, [config, packages])
+    const bots = Object.values(status?.bots ?? {})
+    const online = bots.filter((bot) => bot.status === 1).length
+    const cpu = status?.cpu?.[1] ?? 0
+    const mem = status?.memory?.[1] ?? 0
+    const score = Math.round(
+      Math.max(
+        0,
+        Math.min(
+          100,
+          100 - cpu * 22 - mem * 22 - (pluginNodes.length ? (failing.length / pluginNodes.length) * 40 : 0) - (bots.length && !online ? 8 : 0),
+        ),
+      ),
+    )
+    const servicesTop = services ? Object.keys(services).filter((name) => !name.includes('.')).slice(0, 6) : []
+    return {
+      active,
+      disabled,
+      total: pluginNodes.length,
+      failing,
+      bots,
+      online,
+      score,
+      servicesTop,
+      sent: bots.reduce((sum, bot) => sum + (bot.messageSent ?? 0), 0),
+      received: bots.reduce((sum, bot) => sum + (bot.messageReceived ?? 0), 0),
+    }
+  }, [plugins, packagesMap, status, services])
 
-  const recentLogs = useMemo(() => (logs ? logs.slice(-8).reverse() : []), [logs])
+  function refresh() {
+    setRefreshing(true)
+    // The console pushes services on its own cadence; re-sample the live chart.
+    setHistory((current) => [...current])
+    setTimeout(() => setRefreshing(false), 500)
+  }
 
-  const loadTitle = locale === 'zh-CN' ? '系统负载' : 'System load'
-  const loadDescription =
-    locale === 'zh-CN'
-      ? `CPU 与内存使用率 · 最近 ${HISTORY_LIMIT} 个采样点`
-      : `CPU and memory usage · last ${HISTORY_LIMIT} samples`
-
-  const statusUnavailable = !status && isConnected && graceElapsed
+  if (status === undefined && connection.status === 'connected') {
+    return <LoadingState label={t('dashboard.loadingStatus')} />
+  }
+  if (status === null) {
+    return <ErrorState title={t('dashboard.statusUnavailable')} description={t('dashboard.statusUnavailableHint')} />
+  }
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title={t('dashboard.title')}
-        subtitle={t('dashboard.subtitle')}
-        actions={
-          <>
-            <Button size="sm" variant="secondary" onPress={handleRefresh}>
-              <RefreshCw size={15} className={cn(!reducedMotion && refreshing && 'animate-spin')} />
-              {t('common.refresh')}
+      {/* hero + quick actions */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <Bento className="relative overflow-hidden" eyebrow={t('dashboard.eyebrow')} title={t('dashboard.title')} icon={<Activity size={16} />}
+          actions={
+            <Button size="sm" variant="ghost" isDisabled={refreshing} onPress={refresh}>
+              {refreshing ? <Spinner size="sm" /> : <RefreshCw size={14} className={cn(refreshing && 'animate-spin')} />}
             </Button>
-            <Button size="sm" onPress={() => navigate('/plugins')}>
-              <Blocks size={15} />
-              {t('dashboard.gotoPlugins')}
-            </Button>
-          </>
-        }
-      />
-
-      {status ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label={t('dashboard.cpu')}
-            value={formatPercent(status.cpu[0])}
-            hint={`${t('dashboard.totalUsage')} ${formatPercent(status.cpu[1])}`}
-            icon={Cpu}
-            progress={status.cpu[1]}
-            tone={usageTone(status.cpu[1])}
-          />
-          <StatCard
-            label={t('dashboard.memory')}
-            value={formatPercent(status.memory[1])}
-            hint={`${t('dashboard.appUsage')} ${formatPercent(status.memory[0])}`}
-            icon={MemoryStick}
-            progress={status.memory[1]}
-            tone={usageTone(status.memory[1])}
-          />
-          <StatCard
-            label={t('dashboard.bots')}
-            value={`${formatNumber(onlineBots)} / ${formatNumber(botList.length)}`}
-            hint={botPlatforms.length > 0 ? botPlatforms.slice(0, 3).join(' · ') : t('dashboard.botsOnline')}
-            icon={Bot}
-            tone={onlineBots > 0 ? 'success' : 'neutral'}
-          />
-          <StatCard
-            label={t('dashboard.plugins')}
-            value={`${formatNumber(pluginStats.active)} / ${formatNumber(pluginStats.total)}`}
-            hint={
-              pluginStats.failed > 0
-                ? `${t('dashboard.failedPlugins')} ${formatNumber(pluginStats.failed)}`
-                : t('dashboard.allPlugins', { n: pluginStats.total })
-            }
-            icon={Blocks}
-            tone={pluginStats.failed > 0 ? 'danger' : 'accent'}
-          />
-        </div>
-      ) : null}
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        {status ? (
-          <Section
-            className="lg:col-span-2"
-            title={<SectionTitle icon={Activity} label={loadTitle} />}
-            description={loadDescription}
-            actions={
-              <span className="text-[11px] text-muted tabular-nums">
-                {locale === 'zh-CN'
-                  ? `${history.length}/${HISTORY_LIMIT} 个采样点`
-                  : `${history.length}/${HISTORY_LIMIT} samples`}
-              </span>
-            }
-          >
-            <SystemLoadChart samples={history} />
-          </Section>
-        ) : (
-          <Section className="lg:col-span-2" padded={false} bodyClassName="flex flex-1 items-center justify-center">
-            {statusUnavailable ? (
-              <ErrorState
-                title={t('dashboard.statusUnavailable')}
-                description={t('dashboard.statusUnavailableHint')}
-              />
-            ) : (
-              <LoadingState label={t('dashboard.loadingStatus')} />
-            )}
-          </Section>
-        )}
-
-        <Section title={t('dashboard.quickActions')}>
-          <div className="grid grid-cols-2 gap-2">
-            {QUICK_ACTIONS.map(({ to, label, icon: Icon }) => (
-              <Button key={to} fullWidth size="sm" variant="secondary" onPress={() => navigate(to)}>
-                <Icon size={15} />
-                {t(label)}
-              </Button>
-            ))}
-          </div>
-          <div className="mt-4 space-y-2 rounded-xl border border-border bg-surface-secondary/40 px-3 py-2.5">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-muted">{t('common.status')}</span>
-              <ToneChip tone={connectionTone(connection.status)}>
-                <span
-                  className={cn(
-                    'size-1.5 rounded-full',
-                    connectionDot(connection.status),
-                    isConnected && !reducedMotion && 'animate-pulse',
-                  )}
-                  aria-hidden
-                />
-                {connectionLabel}
-              </ToneChip>
-            </div>
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-muted">{t('dashboard.uptime')}</span>
-              <span className="font-mono text-[11px] font-medium text-foreground tabular-nums">
-                {isConnected ? formatDuration(connection.since) : '—'}
-              </span>
+          }
+        >
+          <div className="flex flex-wrap items-center gap-6">
+            <HealthRing score={stats.score} />
+            <div className="min-w-[200px] flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-semibold tracking-tight text-foreground">{t('dashboard.health')}</h1>
+                <ToneChip tone={stats.score >= 80 ? 'success' : stats.score >= 55 ? 'warning' : 'danger'}>
+                  {t('dashboard.score', { score: stats.score })}
+                </ToneChip>
+              </div>
+              <p className="mt-1 text-xs text-muted">{t('dashboard.healthHint')}</p>
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: t('dashboard.cpu'), value: formatPercent(status?.cpu?.[1] ?? 0) },
+                  { label: t('dashboard.memory'), value: formatPercent(status?.memory?.[1] ?? 0) },
+                  { label: t('dashboard.pluginsActive'), value: `${stats.active} / ${stats.total}` },
+                  { label: t('dashboard.botsOnline'), value: `${stats.online} / ${stats.bots.length}` },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-xl bg-background-secondary/50 px-3 py-2">
+                    <div className="text-[10px] text-muted">{item.label}</div>
+                    <div className="mt-0.5 text-sm font-semibold text-foreground">{item.value}</div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
-        </Section>
+        </Bento>
+
+        <Bento title={t('dashboard.quickActions')} icon={<Zap size={16} />} actions={<ToneChip tone="accent">{stats.servicesTop.length} {t('dashboard.services')}</ToneChip>}>
+          <QuickActions onNavigate={navigate} />
+          <div className="mt-3 rounded-xl bg-background-secondary/40 px-3 py-2 text-[10px] text-muted">
+            {t('connection.connected')} · {formatNumber(Math.max(0, Math.round((Date.now() - (connection.connectedAt ?? Date.now())) / 1000)))}s
+          </div>
+        </Bento>
       </div>
 
-      {status ? (
-        <Section
-          title={<SectionTitle icon={Bot} label={t('dashboard.bots')} />}
-          description={
-            botList.length > 0
-              ? `${t('dashboard.botsOnline')} ${formatNumber(onlineBots)} / ${formatNumber(botList.length)}`
-              : undefined
-          }
-        >
-          {botList.length === 0 ? (
-            <EmptyState
-              icon={Bot}
-              title={t('dashboard.noBots')}
-              description={t('dashboard.noBotsHint')}
-              action={
-                <Button size="sm" variant="secondary" onPress={() => navigate('/plugins')}>
-                  <Blocks size={15} />
-                  {t('dashboard.gotoPlugins')}
-                </Button>
-              }
-            />
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-              {botList.map((bot) => (
-                <BotCard key={bot.sid || bot.selfId} bot={bot} />
-              ))}
-            </div>
-          )}
-        </Section>
-      ) : null}
+      {/* load + bots */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <Bento title={t('dashboard.load')} icon={<Activity size={16} />} actions={<ToneChip tone="neutral">{history.length} samples</ToneChip>}>
+          <div className="h-[220px]">
+            <LoadChart history={history} />
+          </div>
+        </Bento>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Section
-          className="lg:col-span-2"
-          title={<SectionTitle icon={ScrollText} label={t('dashboard.recentLogs')} />}
+        <Bento
+          title={t('dashboard.bots')}
+          icon={<Bot size={16} />}
+          actions={<ToneChip tone={stats.online ? 'success' : 'neutral'}>{t('dashboard.botsOnlineOf', { online: stats.online, total: stats.bots.length })}</ToneChip>}
+        >
+          {stats.bots.length ? (
+            <div className="space-y-2">
+              {stats.bots.slice(0, 4).map((bot) => (
+                <BotTile key={bot.sid} bot={bot} onOpenPlugin={(path) => navigate(`/plugins?plugin=${encodeURIComponent(path)}`)} />
+              ))}
+              <div className="flex items-center justify-between px-1 pt-1 text-[10px] text-muted">
+                <span>
+                  {t('dashboard.sent')} {formatNumber(stats.sent)}
+                </span>
+                <span>
+                  {t('dashboard.received')} {formatNumber(stats.received)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <EmptyState title={t('dashboard.noBots')} description={t('dashboard.noBotsHint')} icon={Bot} className="py-6" />
+          )}
+        </Bento>
+      </div>
+
+      {/* plugins + logs + env */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
+        <Bento
+          title={t('dashboard.failing')}
+          icon={<Blocks size={16} />}
           actions={
-            <Button size="sm" variant="ghost" onPress={() => navigate('/logs')}>
-              {t('common.all')}
+            <Button size="sm" variant="ghost" onPress={() => navigate('/plugins')}>
+              {t('dashboard.viewPlugins')} <ArrowUpRight size={12} />
             </Button>
           }
         >
-          {recentLogs.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center">
-              <span className="flex size-11 items-center justify-center rounded-2xl bg-surface-secondary text-muted">
-                <ScrollText size={20} strokeWidth={1.7} aria-hidden />
+          {stats.failing.length ? (
+            <div className="space-y-2">
+              {stats.failing.slice(0, 4).map((item) => (
+                <button
+                  key={item.node.path}
+                  type="button"
+                  onClick={() => navigate(`/plugins?plugin=${encodeURIComponent(item.node.path)}`)}
+                  className="flex w-full items-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/5 px-3 py-2 text-left transition-colors hover:bg-rose-500/10"
+                >
+                  <TriangleAlert size={14} className="shrink-0 text-rose-500" />
+                  <PluginIcon pkg={item.pkg} name={item.node.name} size="sm" />
+                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{item.name}</span>
+                  <ArrowUpRight size={12} className="shrink-0 text-muted" />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-2 py-6 text-center">
+              <span className="flex size-10 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-500">
+                <Blocks size={18} />
               </span>
-              <div className="text-sm font-medium text-foreground">
-                {logs ? t('logs.empty') : t('logs.unavailable')}
+              <div className="text-xs text-muted">{t('dashboard.noFailing')}</div>
+            </div>
+          )}
+          <div className="mt-auto grid grid-cols-3 gap-2 pt-3">
+            {[
+              { label: t('dashboard.activePlugins'), value: stats.active },
+              { label: t('dashboard.disabledPlugins'), value: stats.disabled },
+              { label: t('plugins.filter.problem'), value: stats.failing.length },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl bg-background-secondary/50 px-2 py-1.5 text-center">
+                <div className="text-sm font-semibold text-foreground">{item.value}</div>
+                <div className="text-[10px] text-muted">{item.label}</div>
               </div>
-              <div className="max-w-sm text-xs text-muted">
-                {logs ? t('logs.emptyHint') : t('logs.unavailableHint')}
+            ))}
+          </div>
+        </Bento>
+
+        <Bento
+          title={t('dashboard.liveFeed')}
+          icon={<ScrollText size={16} />}
+          actions={
+            <Button size="sm" variant="ghost" onPress={() => navigate('/logs')}>
+              {t('dashboard.viewAll')} <ArrowUpRight size={12} />
+            </Button>
+          }
+        >
+          <LogFeed logs={feedLogs} paused={feedPaused} onTogglePause={() => setFeedPaused((value) => !value)} />
+        </Bento>
+
+        <Bento title={t('dashboard.environment')} icon={<Cpu size={16} />}>
+          {envinfo ? (
+            <div className="space-y-3 text-xs">
+              <div>
+                <div className="mb-1 text-[10px] font-semibold tracking-wide text-muted uppercase">{t('dashboard.system')}</div>
+                {Object.entries(envinfo.system ?? {}).slice(0, 3).map(([key, value]) => (
+                  <div key={key} className="flex items-start justify-between gap-2 border-b border-border/50 py-1 last:border-0">
+                    <span className="shrink-0 text-muted">{key}</span>
+                    <span className="truncate text-right text-foreground" title={value}>{value}</span>
+                  </div>
+                ))}
+              </div>
+              <div>
+                <div className="mb-1 text-[10px] font-semibold tracking-wide text-muted uppercase">{t('dashboard.versions')}</div>
+                {Object.entries(envinfo.koishi ?? {}).map(([key, value]) => (
+                  <div key={key} className="flex items-center justify-between gap-2 border-b border-border/50 py-1 last:border-0">
+                    <span className="text-muted">{key}</span>
+                    <span className="wc-mono text-foreground">{value}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {stats.servicesTop.slice(0, 4).map((service) => (
+                  <span key={service} className="rounded-full bg-foreground/5 px-2 py-0.5 text-[10px] text-muted">
+                    {service}
+                  </span>
+                ))}
               </div>
             </div>
           ) : (
-            <ul className="divide-y divide-border">
-              {recentLogs.map((record, index) => (
-                <LogRow key={`${record.timestamp}-${record.name}-${index}`} record={record} />
-              ))}
-            </ul>
+            <div className="py-6 text-center text-xs text-muted">{t('common.noData')}</div>
           )}
-        </Section>
-
-        <Section title={<SectionTitle icon={Server} label={t('dashboard.environment')} />}>
-          <EnvironmentGroups envinfo={envinfo} loading={Boolean(status) && isConnected} />
-        </Section>
+        </Bento>
       </div>
     </div>
   )

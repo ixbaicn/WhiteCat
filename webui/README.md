@@ -19,15 +19,44 @@ A **pure static frontend** for [Koishi](https://koishi.chat) — the console UI 
 | Icons | `lucide-react` |
 | Protocol | Native WebSocket client mirroring `@koishijs/client` (`data` / `patch` / `response` / heartbeat) |
 
+
+## Interface & interaction model
+
+This is **not** the official Vue console re-implemented in React. The navigation model and the
+drill-down interactions are redesigned around a command-driven, in-place workspace:
+
+- **Top command bar instead of a persistent sidebar.** Primary sections are horizontal pills;
+  `⌘K` / `Ctrl+K` opens a command palette with pages, plugins, recently visited plugins and
+  quick actions. On mobile the navigation becomes a bottom tab bar.
+- **Details open in place.** Plugin configuration, plugin metadata and market packages are shown
+  in a right-side *inspector* (HeroUI Drawer) while the grid stays visible. The selection is
+  deep-linkable via `?plugin=<path>` / `?pkg=<name>` query parameters, so nothing is lost by
+  removing full-page drill-downs.
+- **Card-based plugin management with real batch interactions.** Each plugin is a card.
+  Selection mode adds multi-select with a floating bulk action bar (enable / disable / remove).
+  Cards are draggable: drop them onto a group lane to regroup, or onto the root drop zone to
+  ungroup (backed by the official `manager/teleport` listener). Groups are lanes/sections, not a
+  tree widget.
+- **Bento dashboard.** Asymmetric grid with a system-health ring, live load chart with a
+  CPU/memory metric switch, bot tiles that deep-link into the matching adapter's inspector, a
+  failing-plugin list with one-click access, and a pausable live log feed.
+- **Market views.** Discover / Installed / Dependencies, with package details in the inspector.
+- **Logs workspace.** Filter rail (levels and sources with live counts) plus a live terminal with
+  follow/pause, buffered "new rows while paused" counter and jump-to-latest.
+- **Settings.** In-page vertical navigation and panels instead of a horizontal tab strip.
+
+All of this still runs as a **pure static frontend** that consumes the unchanged Koishi console
+WebSocket protocol — no backend changes, no extra service, no React dev server at runtime.
+
 ## Pages
 
 | Page | Backend services / events |
 | --- | --- |
 | Dashboard | `status`, `envinfo`, `logs`, `services`, `config`, `packages` |
 | Plugins (cards) | `config`, `packages`, `services`, `schema`; `manager/*`, `config/request-runtime` |
-| Plugin detail | `packages.runtime.schema` (schema-driven form), `manager/*` |
-| Market | `market`, `dependencies`, `packages`; `market/install`, `market/refresh`, `market/patch` |
-| Logs | `logs` (live patch stream) |
+| Plugin inspector (overlay) | `packages.runtime.schema` (schema-driven form), `manager/*`; batch/drag actions use `manager/teleport` |
+| Market (Discover / Installed / Dependencies) | `market`, `dependencies`, `packages`; `market/install`, `market/refresh`, `market/patch` |
+| Logs (filter rail + live terminal) | `logs` (live patch stream) |
 | Settings | appearance, global config (`manager/app-reload`), account (`user/*`), about |
 | Login | `user`, `login/password`, `login/token`, `login/platform` |
 
@@ -80,6 +109,9 @@ WhiteCat Console 是 Koishi 控制台的**纯静态前端**，使用 **React 19 
 
 - **后端零改动**：`@koishijs/plugin-console`、`plugin-config`、`plugin-market`、`plugin-status`、
   `plugin-logger`、`plugin-auth` 均按官方发布版本使用，不修改任何后端代码，也不新增后端服务。
+- **交互模型重做**：顶部命令栏 + `⌘K` 命令面板取代常驻侧边栏；插件配置/市场详情在右侧
+  Inspector 中就地展开（URL 可深链），不再跳转独立页面；插件卡片支持多选批量启停/移除，
+  并可拖拽到分组泳道完成分组迁移。
 - **插件管理卡片化**：每个插件一张卡片，展示状态、版本、服务、启停开关与常用操作；
   插件分组以嵌套区块呈现；详情页提供由 Schema 自动生成的配置表单。
 - **纯前端交付**：`npm run build` 产出单个 JS/CSS 资源包，通过 `scripts/deploy.mjs` 覆盖

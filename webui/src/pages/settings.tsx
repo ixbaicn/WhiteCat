@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Avatar, Button, Input, Label, Switch, Tabs } from '@heroui/react'
+import { Avatar, Button, Input, Label } from '@heroui/react'
 import {
   Check,
   ExternalLink,
@@ -43,6 +43,13 @@ import {
 type TabKey = 'appearance' | 'global' | 'account' | 'about'
 const TABS: TabKey[] = ['appearance', 'global', 'account', 'about']
 
+const SETTINGS_NAV: Array<{ key: TabKey; label: 'settings.tab.appearance' | 'settings.tab.global' | 'settings.tab.account' | 'settings.tab.about'; icon: typeof Palette }> = [
+  { key: 'appearance', label: 'settings.tab.appearance', icon: Palette },
+  { key: 'global', label: 'settings.tab.global', icon: Settings2 },
+  { key: 'account', label: 'settings.tab.account', icon: UserRound },
+  { key: 'about', label: 'settings.tab.about', icon: Info },
+]
+
 export default function SettingsPage() {
   const { t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -54,56 +61,48 @@ export default function SettingsPage() {
     if (next && TABS.includes(next) && next !== tab) setTab(next)
   }, [searchParams])
 
+  function select(next: TabKey) {
+    setTab(next)
+    setSearchParams(next === 'appearance' ? {} : { tab: next }, { replace: true })
+  }
+
   return (
     <>
       <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')} />
-      <Tabs
-        className="w-full"
-        selectedKey={tab}
-        onSelectionChange={(key) => {
-          const next = key as TabKey
-          setTab(next)
-          setSearchParams(next === 'appearance' ? {} : { tab: next }, { replace: true })
-        }}
-      >
-        <Tabs.ListContainer>
-          <Tabs.List aria-label={t('settings.title')}>
-            <Tabs.Tab id="appearance">
-              <Palette size={15} />
-              {t('settings.tab.appearance')}
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="global">
-              <Settings2 size={15} />
-              {t('settings.tab.global')}
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="account">
-              <UserRound size={15} />
-              {t('settings.tab.account')}
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="about">
-              <Info size={15} />
-              {t('settings.tab.about')}
-              <Tabs.Indicator />
-            </Tabs.Tab>
-          </Tabs.List>
-        </Tabs.ListContainer>
-
-        <Tabs.Panel className="pt-6" id="appearance">
-          <AppearancePanel />
-        </Tabs.Panel>
-        <Tabs.Panel className="pt-6" id="global">
-          <GlobalPanel />
-        </Tabs.Panel>
-        <Tabs.Panel className="pt-6" id="account">
-          <AccountPanel />
-        </Tabs.Panel>
-        <Tabs.Panel className="pt-6" id="about">
-          <AboutPanel />
-        </Tabs.Panel>
-      </Tabs>
+      <div className="grid gap-5 lg:grid-cols-[236px_minmax(0,1fr)]">
+        <aside className="h-fit rounded-2xl border border-border bg-surface/85 p-2 shadow-sm backdrop-blur lg:sticky lg:top-24">
+          <div className="flex gap-1 overflow-x-auto lg:flex-col">
+            {SETTINGS_NAV.map((item) => {
+              const Icon = item.icon
+              const active = tab === item.key
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => select(item.key)}
+                  data-active={active}
+                  className={cn(
+                    'flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors',
+                    active ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-foreground/5 hover:text-foreground',
+                  )}
+                >
+                  <Icon size={16} strokeWidth={active ? 2.1 : 1.9} />
+                  {t(item.label)}
+                </button>
+              )
+            })}
+          </div>
+          <div className="mt-2 hidden border-t border-border px-3 pt-3 text-[10px] text-muted/70 lg:block">
+            WhiteCat Console v2
+          </div>
+        </aside>
+        <div className="min-w-0">
+          {tab === 'appearance' ? <AppearancePanel /> : null}
+          {tab === 'global' ? <GlobalPanel /> : null}
+          {tab === 'account' ? <AccountPanel /> : null}
+          {tab === 'about' ? <AboutPanel /> : null}
+        </div>
+      </div>
     </>
   )
 }
@@ -111,13 +110,6 @@ export default function SettingsPage() {
 function AppearancePanel() {
   const { t, locale, setLocale } = useI18n()
   const { mode, setMode, resolved } = useTheme()
-  const [collapsedDefault, setCollapsedDefault] = useState(() => {
-    try {
-      return localStorage.getItem('wc-sidebar-collapsed') === '1'
-    } catch {
-      return false
-    }
-  })
 
   const themes: Array<{ value: ThemeMode; label: string; icon: typeof SunMedium }> = [
     { value: 'light', label: t('settings.theme.light'), icon: SunMedium },
@@ -180,26 +172,7 @@ function AppearancePanel() {
           </div>
         </Section>
 
-        <Section title={t('settings.sidebar')} description={t('settings.sidebarHint')}>
-          <div className="flex items-center justify-between gap-4">
-            <div className="text-xs text-muted">{t('settings.sidebarHint')}</div>
-            <Switch
-              isSelected={collapsedDefault}
-              onChange={(value) => {
-                setCollapsedDefault(value)
-                try {
-                  localStorage.setItem('wc-sidebar-collapsed', value ? '1' : '0')
-                } catch {}
-              }}
-            >
-              <Switch.Content>
-                <Switch.Control>
-                  <Switch.Thumb />
-                </Switch.Control>
-              </Switch.Content>
-            </Switch>
-          </div>
-        </Section>
+
       </div>
 
       <Section title={t('settings.appearancePreview')} description={t('settings.appearancePreviewHint')}>

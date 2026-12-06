@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { resetConsole, seedConsole } from './fixtures'
 import { ThemeProvider } from '../src/lib/theme'
@@ -8,7 +8,6 @@ import { I18nProvider } from '../src/lib/i18n'
 import { AuthProvider } from '../src/lib/auth'
 import DashboardPage from '../src/pages/dashboard'
 import PluginsPage from '../src/pages/plugins'
-import PluginDetailPage from '../src/pages/plugin-detail'
 import MarketPage from '../src/pages/market'
 import LogsPage from '../src/pages/logs'
 import SettingsPage from '../src/pages/settings'
@@ -38,7 +37,7 @@ describe('pages render', () => {
         <DashboardPage />
       </Providers>,
     )
-    expect(await screen.findByText('仪表盘')).toBeTruthy()
+    expect(await screen.findByText('系统健康度')).toBeTruthy()
     expect(screen.getByText('CPU 占用')).toBeTruthy()
     expect(screen.getByText('白猫')).toBeTruthy()
   })
@@ -57,16 +56,16 @@ describe('pages render', () => {
     })
   })
 
-  it('renders the plugin detail with a schema driven form', async () => {
+  it('opens the plugin inspector over the card grid (no page navigation)', async () => {
     render(
-      <Providers initialEntry="/plugins/sta01">
-        <Routes>
-          <Route path="plugins/*" element={<PluginDetailPage />} />
-        </Routes>
+      <Providers initialEntry="/plugins?plugin=sta01">
+        <PluginsPage />
       </Providers>,
     )
     expect(await screen.findByText('性能数据推送间隔')).toBeTruthy()
     expect(screen.getByText('统计模式')).toBeTruthy()
+    // the card grid is still mounted behind the inspector
+    expect(screen.getAllByText('显示运行状态').length).toBeGreaterThan(0)
   })
 
   it('renders the market with plugin cards and dependencies tab', async () => {

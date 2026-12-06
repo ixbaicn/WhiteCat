@@ -8,14 +8,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { client } from '../src/lib/protocol'
 import { ThemeProvider } from '../src/lib/theme'
 import { I18nProvider } from '../src/lib/i18n'
 import { AuthProvider } from '../src/lib/auth'
 import PluginsPage from '../src/pages/plugins'
-import PluginDetailPage from '../src/pages/plugin-detail'
 import DashboardPage from '../src/pages/dashboard'
 import LogsPage from '../src/pages/logs'
 
@@ -51,12 +50,10 @@ describe('real backend payloads', () => {
     expect(screen.getAllByText(/console|status|config/).length).toBeGreaterThan(0)
   })
 
-  it('renders a real ref-graph plugin schema', async () => {
+  it('renders a real ref-graph plugin schema inside the inspector', async () => {
     render(
-      <Providers initialEntry="/plugins/hst2on">
-        <Routes>
-          <Route path="plugins/*" element={<PluginDetailPage />} />
-        </Routes>
+      <Providers initialEntry="/plugins?plugin=hst2on">
+        <PluginsPage />
       </Providers>,
     )
     expect(await screen.findByText('性能数据推送的时间间隔。')).toBeTruthy()

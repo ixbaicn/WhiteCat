@@ -1,47 +1,44 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  Button,
-  Chip,
-  ListBox,
-  SearchField,
-  Select,
-  Switch,
-} from '@heroui/react'
+import { Button, Chip, SearchField, Switch } from '@heroui/react'
 import {
   ArrowDownToLine,
+  Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   CornerDownRight,
+  Play,
   RotateCcw,
   SearchX,
+  SlidersHorizontal,
   Terminal,
   Trash2,
 } from 'lucide-react'
 import {
   EmptyState,
+  ErrorState,
   LoadingState,
   Notice,
   PageHeader,
   Section,
-  ToneChip,
 } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { useConsole, useService } from '../lib/console'
-import { client } from '../lib/protocol'
+import { useConnected, useConnection, useConsole, useService } from '../lib/console'
 import { useI18n, type MessageKey } from '../lib/i18n'
 import { notify } from '../lib/notify'
 import type { LogRecord } from '../lib/types'
-import { cn, copyText, stripAnsi, formatClock, formatTime } from '../lib/utils'
+import { cn, copyText, formatClock, formatNumber, formatTime, stripAnsi } from '../lib/utils'
 
 type LevelKind = LogRecord['type']
-type LevelFilter = 'all' | LevelKind
+type LevelKey = 'all' | LevelKind
 
 /** Only the newest N filtered records are mounted; the store itself is untouched. */
 const RENDER_LIMIT = 2000
 
 const LEVEL_ORDER: LevelKind[] = ['success', 'info', 'warn', 'error', 'debug']
 
-const LEVEL_LABEL: Record<LevelFilter, MessageKey> = {
+const LEVEL_LABEL: Record<LevelKey, MessageKey> = {
   all: 'logs.level.all',
   success: 'logs.level.success',
   info: 'logs.level.info',
@@ -50,51 +47,46 @@ const LEVEL_LABEL: Record<LevelFilter, MessageKey> = {
   debug: 'logs.level.debug',
 }
 
-interface LevelMeta {
-  tag: string
-  tone: 'success' | 'info' | 'warning' | 'danger' | 'neutral'
+interface LevelStyle {
   dot: string
-  name: string
+  text: string
   row: string
 }
 
-const LEVEL_META: Record<LevelKind, LevelMeta> = {
+const LEVEL_STYLE: Record<LevelKind, LevelStyle> = {
   success: {
-    tag: 'SUCCESS',
-    tone: 'success',
     dot: 'bg-emerald-500',
-    name: 'text-emerald-600 dark:text-emerald-400',
-    row: 'border-l-emerald-500/0',
+    text: 'text-emerald-600 dark:text-emerald-400',
+    row: 'border-l-emerald-500/40 hover:bg-emerald-500/[0.04]',
   },
   info: {
-    tag: 'INFO',
-    tone: 'info',
     dot: 'bg-sky-500',
-    name: 'text-sky-600 dark:text-sky-400',
-    row: 'border-l-sky-500/0',
+    text: 'text-sky-600 dark:text-sky-400',
+    row: 'border-l-sky-500/40 hover:bg-sky-500/[0.04]',
   },
   warn: {
-    tag: 'WARN',
-    tone: 'warning',
     dot: 'bg-amber-500',
-    name: 'text-amber-600 dark:text-amber-400',
-    row: 'border-l-amber-500/60 bg-amber-500/[0.045] hover:bg-amber-500/[0.08]',
+    text: 'text-amber-600 dark:text-amber-400',
+    row: 'border-l-amber-500/60 bg-amber-500/[0.05] hover:bg-amber-500/[0.09]',
   },
   error: {
-    tag: 'ERROR',
-    tone: 'danger',
     dot: 'bg-rose-500',
-    name: 'text-rose-500',
-    row: 'border-l-rose-500/70 bg-rose-500/[0.055] hover:bg-rose-500/[0.09]',
+    text: 'text-rose-500',
+    row: 'border-l-rose-500/70 bg-rose-500/[0.06] hover:bg-rose-500/[0.1]',
   },
   debug: {
-    tag: 'DEBUG',
-    tone: 'neutral',
     dot: 'bg-violet-400',
-    name: 'text-muted',
-    row: 'border-l-violet-500/0',
+    text: 'text-muted',
+    row: 'border-l-violet-500/40 hover:bg-violet-500/[0.04]',
   },
 }
+
+const RAIL_ROW = 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11.5px] transition-colors'
+const RAIL_ROW_ACTIVE = 'bg-accent/10 font-medium text-accent'
+const RAIL_ROW_IDLE = 'text-muted hover:bg-foreground/5 hover:text-foreground'
+const RAIL_COUNT = 'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums'
+const RAIL_COUNT_ACTIVE = 'bg-accent/15 text-accent'
+const RAIL_COUNT_IDLE = 'bg-foreground/5 text-muted'
 
 /** `meta.paths` is either a string or an array of strings in the logger payload. */
 function pathsOf(record: LogRecord): string[] {
@@ -108,6 +100,10 @@ function searchableOf(record: LogRecord): string {
   return `${record.name}\n${stripAnsi(record.content)}\n${pathsOf(record).join(' ')}`.toLowerCase()
 }
 
+function levelOf(record: LogRecord): LevelKind {
+  return LEVEL_STYLE[record.type] ? record.type : 'info'
+}
+
 interface LogRowProps {
   record: LogRecord
   onCopy: (record: LogRecord) => void
@@ -115,20 +111,18 @@ interface LogRowProps {
 
 const LogRow = memo(function LogRow({ record, onCopy }: LogRowProps) {
   const { t } = useI18n()
-  const meta = LEVEL_META[record.type] ?? LEVEL_META.info
+  const meta = LEVEL_STYLE[levelOf(record)]
   const paths = pathsOf(record)
   return (
     <div
       className={cn(
-        'group flex items-start gap-2.5 border-b border-l-2 border-border/40 px-3 py-2 transition-colors last:border-b-0 sm:gap-3 sm:px-4',
+        'group flex items-start gap-2 border-b border-l-2 border-border/40 py-1.5 pr-2 pl-2.5 transition-colors last:border-b-0 sm:gap-2.5 sm:pr-3 sm:pl-3',
         meta.row,
       )}
     >
-      <ToneChip tone={meta.tone} className="mt-0.5 w-[64px] shrink-0 justify-center text-[10px] tracking-wide">
-        {meta.tag}
-      </ToneChip>
+      <span className={cn('mt-[7px] size-1.5 shrink-0 rounded-full', meta.dot)} aria-hidden />
       <span
-        className="wc-mono mt-0.5 w-[58px] shrink-0 text-[10px] tabular-nums text-muted sm:w-[68px] sm:text-[11px]"
+        className="wc-mono mt-0.5 w-[58px] shrink-0 text-[10px] tabular-nums text-muted sm:w-[66px] sm:text-[11px]"
         title={formatTime(record.timestamp)}
       >
         {formatClock(record.timestamp)}
@@ -136,7 +130,7 @@ const LogRow = memo(function LogRow({ record, onCopy }: LogRowProps) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span
-            className={cn('wc-mono max-w-[200px] shrink-0 truncate text-[11px] font-semibold', meta.name)}
+            className={cn('wc-mono max-w-[45%] shrink-0 truncate text-[11px] font-semibold', meta.text)}
             title={record.name}
           >
             {record.name}
@@ -147,23 +141,25 @@ const LogRow = memo(function LogRow({ record, onCopy }: LogRowProps) {
         </div>
         {paths.length > 0 ? (
           <div className="mt-1 flex items-start gap-1 text-[11px] text-muted/80">
-            <CornerDownRight size={11} className="mt-0.5 shrink-0 opacity-70" />
+            <CornerDownRight size={11} className="mt-0.5 shrink-0 opacity-70" aria-hidden />
             <span className="wc-mono break-all" title={paths.join('\n')}>
               {paths.join(' › ')}
             </span>
           </div>
         ) : null}
       </div>
-      <Button
-        isIconOnly
-        size="sm"
-        variant="ghost"
-        aria-label={t('common.copy')}
-        className="hidden shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 sm:inline-flex"
-        onPress={() => onCopy(record)}
-      >
-        <Copy size={13} />
-      </Button>
+      <span className="hidden shrink-0 sm:block" title={t('logs.clickToCopy')}>
+        <Button
+          isIconOnly
+          size="sm"
+          variant="ghost"
+          aria-label={t('common.copy')}
+          className="opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+          onPress={() => onCopy(record)}
+        >
+          <Copy size={13} />
+        </Button>
+      </span>
     </div>
   )
 })
@@ -173,100 +169,209 @@ export default function LogsPage() {
   const navigate = useNavigate()
   const { needLogin } = useAuth()
   const snapshot = useConsole()
-  const status = client.status
-  const connected = status === 'connected'
+  const connected = useConnected()
+  const { status } = useConnection()
   const logs = useService<LogRecord[] | null>('logs')
   // Once other services have landed, a missing `logs` key means the logger plugin is not installed.
   const serviceMissing = connected && Object.keys(snapshot.data).length > 0 && !('logs' in snapshot.data)
   const unavailable = logs === null || serviceMissing
 
+  const zh = locale === 'zh-CN'
+
   const [query, setQuery] = useState('')
-  const [level, setLevel] = useState<LevelFilter>('all')
-  const [source, setSource] = useState('all')
+  const [levels, setLevels] = useState<Set<LevelKind>>(() => new Set())
+  const [sources, setSources] = useState<Set<string>>(() => new Set())
+  const [sourceQuery, setSourceQuery] = useState('')
+  /** Length of the `records` tail that is frozen while live-follow is paused. */
+  const [pausedAt, setPausedAt] = useState<number | null>(null)
   const [autoScroll, setAutoScroll] = useState(true)
+  const [atBottom, setAtBottom] = useState(true)
+  /** Local, non-destructive "clear view": drop everything logged before the cutoff. */
   const [hiddenBefore, setHiddenBefore] = useState(0)
+  const [filtersOpen, setFiltersOpen] = useState(false)
 
   const scrollRef = useRef<HTMLDivElement>(null)
+  const wasPaused = useRef(false)
+  const paused = pausedAt !== null
 
   const records = useMemo<LogRecord[]>(() => (Array.isArray(logs) ? logs : []), [logs])
+  const newSincePause = pausedAt === null ? 0 : Math.max(0, records.length - pausedAt)
 
-  /** Local, non-destructive "clear view": drop everything logged before the cutoff. */
-  const base = useMemo(() => {
-    if (!hiddenBefore) return records
-    return records.filter((record) => record.timestamp > hiddenBefore)
-  }, [records, hiddenBefore])
+  /** While paused the append-only tail is frozen, so new records never reorder the view. */
+  const frozenRecords = useMemo(
+    () => (pausedAt === null ? records : records.slice(0, pausedAt)),
+    [records, pausedAt],
+  )
 
-  const names = useMemo(() => {
-    const unique = new Set<string>()
-    for (const record of base) unique.add(record.name)
-    return [...unique].sort((a, b) => a.localeCompare(b))
-  }, [base])
+  const visibleRecords = useMemo(
+    () => (hiddenBefore ? frozenRecords.filter((record) => record.timestamp > hiddenBefore) : frozenRecords),
+    [frozenRecords, hiddenBefore],
+  )
 
-  const preLevel = useMemo(() => {
-    const keyword = query.trim().toLowerCase()
-    return base.filter((record) => {
-      if (source !== 'all' && record.name !== source) return false
-      if (!keyword) return true
-      return searchableOf(record).includes(keyword)
-    })
-  }, [base, source, query])
+  const keyword = query.trim().toLowerCase()
 
-  const counts = useMemo<Record<LevelFilter, number>>(() => {
-    const result: Record<LevelFilter, number> = {
-      all: preLevel.length,
+  const searched = useMemo(
+    () => (keyword ? visibleRecords.filter((record) => searchableOf(record).includes(keyword)) : visibleRecords),
+    [visibleRecords, keyword],
+  )
+
+  const levelCounts = useMemo<Record<LevelKey, number>>(() => {
+    const result: Record<LevelKey, number> = {
+      all: searched.length,
       success: 0,
       info: 0,
       warn: 0,
       error: 0,
       debug: 0,
     }
-    for (const record of preLevel) result[record.type] += 1
+    for (const record of searched) result[levelOf(record)] += 1
     return result
-  }, [preLevel])
+  }, [searched])
+
+  const sourceOptions = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const record of searched) counts.set(record.name, (counts.get(record.name) ?? 0) + 1)
+    // Keep selected sources visible even when the current search no longer produces them.
+    for (const name of sources) if (!counts.has(name)) counts.set(name, 0)
+    const list = [...counts.entries()].map(([name, count]) => ({ name, count }))
+    list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    const needle = sourceQuery.trim().toLowerCase()
+    if (!needle) return list
+    return list.filter((item) => sources.has(item.name) || item.name.toLowerCase().includes(needle))
+  }, [searched, sources, sourceQuery])
 
   const filtered = useMemo(
-    () => (level === 'all' ? preLevel : preLevel.filter((record) => record.type === level)),
-    [preLevel, level],
+    () =>
+      searched.filter(
+        (record) =>
+          (levels.size === 0 || levels.has(levelOf(record))) &&
+          (sources.size === 0 || sources.has(record.name)),
+      ),
+    [searched, levels, sources],
   )
 
   const rendered = useMemo(() => filtered.slice(-RENDER_LIMIT), [filtered])
+  const truncated = filtered.length > RENDER_LIMIT
 
-  // Follow the tail whenever auto-scroll is on (and when it is switched back on).
-  useEffect(() => {
-    if (!autoScroll) return
+  const scrollToBottom = useCallback(() => {
     const element = scrollRef.current
     if (!element) return
     element.scrollTop = element.scrollHeight
-  }, [autoScroll, filtered.length])
+  }, [])
 
-  const copyRecord = useCallback(
-    (record: LogRecord) => {
-      copyText(stripAnsi(record.content))
-        .then(() => notify.success(t('common.copied')))
-        .catch((error: unknown) => notify.error(locale === 'zh-CN' ? '复制失败' : 'Copy failed', error))
+  // Follow the tail while following, unscrolled, and manually at the bottom.
+  useEffect(() => {
+    if (paused || !autoScroll || !atBottom) return
+    scrollToBottom()
+  }, [paused, autoScroll, atBottom, filtered.length, scrollToBottom])
+
+  // Jumping back to live (resume / jump-to-latest) always lands on the newest record.
+  useEffect(() => {
+    if (wasPaused.current && !paused) scrollToBottom()
+    wasPaused.current = paused
+  }, [paused, scrollToBottom])
+
+  const handleScroll = useCallback(() => {
+    const element = scrollRef.current
+    if (!element) return
+    const distance = element.scrollHeight - element.scrollTop - element.clientHeight
+    setAtBottom(distance < 64)
+  }, [])
+
+  const pause = useCallback(() => {
+    setPausedAt((current) => current ?? records.length)
+  }, [records.length])
+
+  const resume = useCallback(() => {
+    setPausedAt(null)
+    setAutoScroll(true)
+    setAtBottom(true)
+  }, [])
+
+  const togglePause = useCallback(() => {
+    if (paused) resume()
+    else pause()
+  }, [paused, pause, resume])
+
+  const changeAutoScroll = useCallback(
+    (selected: boolean) => {
+      setAutoScroll(selected)
+      if (selected) {
+        setAtBottom(true)
+        scrollToBottom()
+      }
     },
-    [t, locale],
+    [scrollToBottom],
   )
+
+  const jumpToLatest = useCallback(() => {
+    setPausedAt(null)
+    setAutoScroll(true)
+    setAtBottom(true)
+    scrollToBottom()
+  }, [scrollToBottom])
+
+  const toggleLevel = useCallback((level: LevelKind) => {
+    setLevels((current) => {
+      const next = new Set(current)
+      if (next.has(level)) next.delete(level)
+      else next.add(level)
+      return next
+    })
+  }, [])
+
+  const toggleSource = useCallback((name: string) => {
+    setSources((current) => {
+      const next = new Set(current)
+      if (next.has(name)) next.delete(name)
+      else next.add(name)
+      return next
+    })
+  }, [])
 
   const resetFilters = useCallback(() => {
     setQuery('')
-    setLevel('all')
-    setSource('all')
+    setLevels(new Set())
+    setSources(new Set())
+    setSourceQuery('')
   }, [])
 
   const clearView = useCallback(() => {
     setHiddenBefore(Date.now())
   }, [])
 
-  const jumpToLatest = useCallback(() => {
-    setAutoScroll(true)
-    const element = scrollRef.current
-    if (element) element.scrollTop = element.scrollHeight
-  }, [])
+  const copyRecord = useCallback(
+    (record: LogRecord) => {
+      copyText(stripAnsi(record.content))
+        .then(() => notify.success(t('common.copied')))
+        .catch((error: unknown) => notify.error(zh ? '复制失败' : 'Copy failed', error))
+    },
+    [t, zh],
+  )
 
-  const hasFilters = query.trim().length > 0 || level !== 'all' || source !== 'all'
-  const filteredOut = filtered.length === 0
-  const truncated = filtered.length > RENDER_LIMIT
+  const copyVisibleLabel = zh ? '复制可见' : 'Copy visible'
+
+  const copyVisible = useCallback(() => {
+    if (!rendered.length) return
+    const text = rendered
+      .map((record) => {
+        const paths = pathsOf(record)
+        const suffix = paths.length ? ` (${paths.join(', ')})` : ''
+        return `${formatTime(record.timestamp)} [${levelOf(record).toUpperCase()}] ${record.name}: ${stripAnsi(record.content)}${suffix}`
+      })
+      .join('\n')
+    copyText(text)
+      .then(() =>
+        notify.success(
+          t('common.copied'),
+          zh ? `已复制 ${rendered.length} 条日志` : `Copied ${rendered.length} records`,
+        ),
+      )
+      .catch((error: unknown) => notify.error(zh ? '复制失败' : 'Copy failed', error))
+  }, [rendered, t, zh])
+
+  const activeFilterCount = (query.trim() ? 1 : 0) + (levels.size > 0 ? 1 : 0) + (sources.size > 0 ? 1 : 0)
+  const hasFilters = activeFilterCount > 0
 
   const connectionNotice = !connected ? (
     <div className="mb-4">
@@ -284,23 +389,27 @@ export default function LogsPage() {
   ) : null
 
   const pageActions = (
-    <>
-      <Chip size="sm" variant="secondary" className="tabular-nums">
-        {t('logs.count', { n: filtered.length })}
-      </Chip>
-      <Switch size="sm" isSelected={autoScroll} onChange={setAutoScroll}>
-        <Switch.Content>
-          <Switch.Control>
-            <Switch.Thumb />
-          </Switch.Control>
-          <span className="text-xs text-muted">{t('logs.autoscroll')}</span>
-        </Switch.Content>
-      </Switch>
-      <Button size="sm" variant="secondary" isDisabled={base.length === 0} onPress={clearView}>
-        <Trash2 size={15} />
-        {t('logs.clear')}
-      </Button>
-    </>
+    <Chip size="sm" variant="secondary" className="tabular-nums">
+      {t('logs.count', { n: filtered.length })}
+    </Chip>
+  )
+
+  const livePill = (
+    <button
+      type="button"
+      onClick={togglePause}
+      aria-pressed={paused}
+      aria-label={paused ? t('logs.resume') : t('logs.pause')}
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors',
+        paused
+          ? 'bg-amber-500/12 text-amber-600 hover:bg-amber-500/20 dark:text-amber-400'
+          : 'bg-emerald-500/12 text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400',
+      )}
+    >
+      <span className={cn('size-1.5 rounded-full', paused ? 'bg-amber-500' : 'animate-pulse bg-emerald-500')} />
+      {paused ? t('logs.paused') : t('logs.following')}
+    </button>
   )
 
   return (
@@ -310,35 +419,257 @@ export default function LogsPage() {
 
       {unavailable ? (
         <Section>
-          <Notice
-            title={needLogin ? (locale === 'zh-CN' ? '需要登录' : 'Sign in required') : t('logs.unavailable')}
-            description={
-              needLogin
-                ? locale === 'zh-CN'
-                  ? '登录控制台后才能查看机器人运行日志。'
-                  : 'Sign in to the console to view runtime logs.'
-                : t('logs.unavailableHint')
-            }
-            action={
-              needLogin ? (
+          {needLogin ? (
+            <Notice
+              title={zh ? '需要登录' : 'Sign in required'}
+              description={zh ? '登录控制台后才能查看机器人运行日志。' : 'Sign in to the console to view runtime logs.'}
+              action={
                 <Button size="sm" variant="secondary" onPress={() => navigate('/login')}>
                   {t('login.submit')}
                 </Button>
-              ) : null
-            }
-          />
+              }
+            />
+          ) : (
+            <ErrorState title={t('logs.unavailable')} description={t('logs.unavailableHint')} />
+          )}
         </Section>
       ) : logs === undefined ? (
         <Section>
           <LoadingState />
         </Section>
       ) : (
-        <Section padded={false} className="overflow-hidden p-0" bodyClassName="p-0">
-          <div className="flex flex-col gap-3 border-b border-border p-3 sm:p-4 xl:flex-row xl:items-center xl:justify-between">
-            <div className="flex flex-1 flex-col gap-2.5 lg:flex-row lg:items-center">
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[250px_minmax(0,1fr)] lg:items-start lg:gap-5">
+          {/* ---------------------------------------------------------------- */}
+          {/* Filter rail (sticky sidebar on lg, disclosure card on mobile)     */}
+          {/* ---------------------------------------------------------------- */}
+          <aside
+            aria-label={t('logs.filters')}
+            className="wc-scroll overflow-hidden rounded-2xl border border-border bg-surface/85 shadow-sm backdrop-blur-sm lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto"
+          >
+            <div className="flex items-center gap-2 px-3.5 py-3">
+              <SlidersHorizontal size={14} className="shrink-0 text-muted" aria-hidden />
+              <span className="text-[10px] font-semibold tracking-[0.14em] text-muted uppercase">
+                {t('logs.filters')}
+              </span>
+              {activeFilterCount > 0 ? (
+                <span className="rounded-full bg-accent/12 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-accent">
+                  {activeFilterCount}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setFiltersOpen((value) => !value)}
+                aria-expanded={filtersOpen}
+                aria-controls="logs-filter-body"
+                className="ms-auto inline-flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] text-muted transition-colors hover:text-foreground lg:hidden"
+              >
+                {filtersOpen ? <ChevronUp size={13} aria-hidden /> : <ChevronDown size={13} aria-hidden />}
+                {filtersOpen ? (zh ? '收起' : 'Hide') : zh ? '展开' : 'Show'}
+              </button>
+            </div>
+
+            <div
+              id="logs-filter-body"
+              className={cn(
+                'space-y-4 border-t border-border px-3 pt-3 pb-3.5',
+                !filtersOpen && 'hidden lg:block',
+              )}
+            >
+              {/* Levels */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between px-1">
+                  <span className="text-[10px] font-semibold tracking-[0.14em] text-muted uppercase">
+                    {t('logs.levels')}
+                  </span>
+                  {levels.size > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setLevels(new Set())}
+                      className="text-[10px] font-medium text-accent hover:underline"
+                    >
+                      {zh ? '重置' : 'Reset'}
+                    </button>
+                  ) : null}
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <button
+                    type="button"
+                    aria-pressed={levels.size === 0}
+                    onClick={() => setLevels(new Set())}
+                    className={cn(RAIL_ROW, levels.size === 0 ? RAIL_ROW_ACTIVE : RAIL_ROW_IDLE)}
+                  >
+                    <span className="size-1.5 shrink-0 rounded-full bg-foreground/40" aria-hidden />
+                    <span className="flex-1 truncate text-left">{t(LEVEL_LABEL.all)}</span>
+                    <span className={cn(RAIL_COUNT, levels.size === 0 ? RAIL_COUNT_ACTIVE : RAIL_COUNT_IDLE)}>
+                      {levelCounts.all}
+                    </span>
+                  </button>
+                  {LEVEL_ORDER.map((level) => {
+                    const active = levels.has(level)
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleLevel(level)}
+                        className={cn(RAIL_ROW, active ? RAIL_ROW_ACTIVE : RAIL_ROW_IDLE)}
+                      >
+                        <span className={cn('size-1.5 shrink-0 rounded-full', LEVEL_STYLE[level].dot)} aria-hidden />
+                        <span className="flex-1 truncate text-left">{t(LEVEL_LABEL[level])}</span>
+                        <span className={cn(RAIL_COUNT, active ? RAIL_COUNT_ACTIVE : RAIL_COUNT_IDLE)}>
+                          {levelCounts[level]}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Sources */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between px-1">
+                  <span className="text-[10px] font-semibold tracking-[0.14em] text-muted uppercase">
+                    {t('logs.sources')}
+                  </span>
+                  {sources.size > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setSources(new Set())}
+                      className="text-[10px] font-medium text-accent hover:underline"
+                    >
+                      {zh ? '重置' : 'Reset'}
+                    </button>
+                  ) : null}
+                </div>
+                <input
+                  value={sourceQuery}
+                  onChange={(event) => setSourceQuery(event.target.value)}
+                  placeholder={zh ? '筛选来源…' : 'Filter sources…'}
+                  aria-label={zh ? '筛选来源' : 'Filter sources'}
+                  className="mb-2 h-8 w-full rounded-lg border border-border bg-surface-secondary/60 px-2.5 text-xs text-foreground placeholder:text-muted focus:border-accent/50 focus:outline-none"
+                />
+                <div className="wc-scroll -mx-1 max-h-44 space-y-0.5 overflow-y-auto px-1">
+                  <button
+                    type="button"
+                    aria-pressed={sources.size === 0}
+                    onClick={() => setSources(new Set())}
+                    className={cn(RAIL_ROW, sources.size === 0 ? RAIL_ROW_ACTIVE : RAIL_ROW_IDLE)}
+                  >
+                    <span
+                      className={cn(
+                        'flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border',
+                        sources.size === 0 ? 'border-accent bg-accent text-white' : 'border-border',
+                      )}
+                      aria-hidden
+                    >
+                      {sources.size === 0 ? <Check size={9} strokeWidth={3.5} /> : null}
+                    </span>
+                    <span className="flex-1 truncate text-left">{t('logs.allSources')}</span>
+                    <span className={cn(RAIL_COUNT, sources.size === 0 ? RAIL_COUNT_ACTIVE : RAIL_COUNT_IDLE)}>
+                      {levelCounts.all}
+                    </span>
+                  </button>
+                  {sourceOptions.length === 0 ? (
+                    <div className="px-2 py-2 text-[11px] text-muted">
+                      {zh ? '没有匹配的来源' : 'No matching sources'}
+                    </div>
+                  ) : (
+                    sourceOptions.map((item) => {
+                      const active = sources.has(item.name)
+                      return (
+                        <button
+                          key={item.name}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => toggleSource(item.name)}
+                          className={cn(RAIL_ROW, active ? RAIL_ROW_ACTIVE : RAIL_ROW_IDLE)}
+                        >
+                          <span
+                            className={cn(
+                              'flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border',
+                              active ? 'border-accent bg-accent text-white' : 'border-border',
+                            )}
+                            aria-hidden
+                          >
+                            {active ? <Check size={9} strokeWidth={3.5} /> : null}
+                          </span>
+                          <span
+                            className={cn('wc-mono flex-1 truncate text-left text-[11px]', !active && 'text-foreground/80')}
+                            title={item.name}
+                          >
+                            {item.name}
+                          </span>
+                          <span className={cn(RAIL_COUNT, active ? RAIL_COUNT_ACTIVE : RAIL_COUNT_IDLE)}>
+                            {item.count}
+                          </span>
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Controls */}
+              <div className="space-y-2.5 border-t border-border pt-3">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <span className="text-xs text-muted">{paused ? t('logs.paused') : t('logs.following')}</span>
+                  <Switch
+                    size="sm"
+                    isSelected={!paused}
+                    onChange={(selected) => (selected ? resume() : pause())}
+                    aria-label={paused ? t('logs.resume') : t('logs.pause')}
+                  >
+                    <Switch.Content>
+                      <Switch.Control>
+                        <Switch.Thumb />
+                      </Switch.Control>
+                    </Switch.Content>
+                  </Switch>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <span className="text-xs text-muted">{t('logs.autoscroll')}</span>
+                  <Switch
+                    size="sm"
+                    isSelected={autoScroll}
+                    onChange={changeAutoScroll}
+                    aria-label={t('logs.autoscroll')}
+                  >
+                    <Switch.Content>
+                      <Switch.Control>
+                        <Switch.Thumb />
+                      </Switch.Control>
+                    </Switch.Content>
+                  </Switch>
+                </div>
+
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="w-full justify-center"
+                  isDisabled={records.length === 0}
+                  onPress={clearView}
+                >
+                  <Trash2 size={14} aria-hidden />
+                  {t('logs.clear')}
+                </Button>
+
+                <div className="flex items-center justify-between rounded-lg bg-surface-secondary/70 px-2.5 py-1.5 text-[11px] text-muted">
+                  <span>{zh ? '记录数' : 'Records'}</span>
+                  <span className="wc-mono tabular-nums text-foreground">{formatNumber(filtered.length)}</span>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* ---------------------------------------------------------------- */}
+          {/* Live terminal panel                                               */}
+          {/* ---------------------------------------------------------------- */}
+          <section className="relative flex min-h-[62vh] flex-col overflow-hidden rounded-2xl border border-border bg-surface/85 shadow-sm backdrop-blur-sm lg:h-[calc(100dvh-16rem)] lg:min-h-[520px]">
+            <div className="flex flex-col gap-2.5 border-b border-border bg-surface/60 p-3 sm:flex-row sm:items-center">
               <SearchField
                 fullWidth
-                className="max-w-full lg:max-w-[320px]"
+                className="w-full sm:max-w-[320px]"
                 value={query}
                 onChange={setQuery}
                 aria-label={t('logs.searchPlaceholder')}
@@ -351,137 +682,113 @@ export default function LogsPage() {
                 </SearchField.Group>
               </SearchField>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(['all', ...LEVEL_ORDER] as LevelFilter[]).map((item) => {
-                  const active = level === item
-                  const dotClass = item === 'all' ? 'bg-foreground/40' : LEVEL_META[item].dot
-                  return (
-                    <button
-                      key={item}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setLevel(item)}
-                      className={cn(
-                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
-                        active
-                          ? 'border-accent/40 bg-accent/10 text-accent'
-                          : 'border-border bg-surface text-muted hover:border-border-secondary hover:text-foreground',
-                      )}
-                    >
-                      <span className={cn('size-1.5 rounded-full', dotClass)} />
-                      {t(LEVEL_LABEL[item])}
-                      <span
-                        className={cn(
-                          'rounded-full px-1 text-[10px] tabular-nums',
-                          active ? 'bg-accent/15 text-accent' : 'bg-foreground/6 text-muted',
-                        )}
-                      >
-                        {counts[item]}
-                      </span>
-                    </button>
-                  )
-                })}
+              <div className="flex flex-wrap items-center gap-1.5 sm:ms-auto sm:justify-end">
+                {livePill}
+                {paused && newSincePause > 0 ? (
+                  <span className="inline-flex items-center rounded-full bg-accent/10 px-2 py-1 text-[11px] font-medium tabular-nums text-accent">
+                    {t('logs.newSincePause', { n: newSincePause })}
+                  </span>
+                ) : null}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label={t('logs.jumpLatest')}
+                  onPress={jumpToLatest}
+                >
+                  <ArrowDownToLine size={14} aria-hidden />
+                  <span className="hidden md:inline">{t('logs.jumpLatest')}</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  isDisabled={rendered.length === 0}
+                  aria-label={copyVisibleLabel}
+                  onPress={copyVisible}
+                >
+                  <Copy size={14} aria-hidden />
+                  <span className="hidden md:inline">{copyVisibleLabel}</span>
+                </Button>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                className="w-full sm:w-[200px]"
-                variant="secondary"
-                placeholder={locale === 'zh-CN' ? '全部来源' : 'All sources'}
-                selectedKey={source}
-                onSelectionChange={(key) => setSource(key == null ? 'all' : String(key))}
-                aria-label={locale === 'zh-CN' ? '日志来源' : 'Log source'}
-              >
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    <ListBox.Item id="all" textValue={t('common.all')}>
-                      {t('common.all')}
-                      <ListBox.ItemIndicator />
-                    </ListBox.Item>
-                    {names.map((name) => (
-                      <ListBox.Item key={name} id={name} textValue={name}>
-                        {name}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-              <Button
-                isIconOnly
-                size="sm"
-                variant="secondary"
-                aria-label={locale === 'zh-CN' ? '滚动到最新日志' : 'Scroll to latest'}
-                onPress={jumpToLatest}
-              >
-                <ArrowDownToLine size={15} />
-              </Button>
-            </div>
-          </div>
+            <div
+              ref={scrollRef}
+              onScroll={handleScroll}
+              tabIndex={0}
+              role="log"
+              aria-label={t('logs.title')}
+              className={cn(
+                'wc-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-surface-secondary/25 focus-visible:outline-none',
+                paused && 'pb-12',
+              )}
+            >
+              {truncated ? (
+                <div className="sticky top-0 z-10 border-b border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-600 backdrop-blur-sm sm:px-4 dark:text-amber-400">
+                  {zh
+                    ? `仅显示最近 ${RENDER_LIMIT} 条，共 ${filtered.length} 条`
+                    : `Showing the latest ${RENDER_LIMIT} of ${filtered.length} records`}
+                </div>
+              ) : null}
 
-          <div
-            ref={scrollRef}
-            tabIndex={0}
-            role="log"
-            aria-label={t('logs.title')}
-            className="wc-scroll h-[60vh] min-h-[360px] overflow-y-auto overscroll-contain bg-surface-secondary/30 focus-visible:outline-none"
-          >
-            {truncated ? (
-              <div className="sticky top-0 z-10 border-b border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-600 backdrop-blur-sm sm:px-4 dark:text-amber-400">
-                {locale === 'zh-CN'
-                  ? `仅显示最近 ${RENDER_LIMIT} 条，共 ${filtered.length} 条`
-                  : `Showing the latest ${RENDER_LIMIT} of ${filtered.length} records`}
+              {filtered.length === 0 ? (
+                hasFilters ? (
+                  <EmptyState
+                    icon={SearchX}
+                    title={zh ? '没有匹配的日志' : 'No matching logs'}
+                    description={
+                      zh
+                        ? '试试更换关键词，或调整级别与来源筛选。'
+                        : 'Try a different keyword, or adjust the level and source filters.'
+                    }
+                    action={
+                      <Button size="sm" variant="secondary" onPress={resetFilters}>
+                        <RotateCcw size={14} aria-hidden />
+                        {zh ? '重置筛选' : 'Reset filters'}
+                      </Button>
+                    }
+                  />
+                ) : hiddenBefore > 0 ? (
+                  <EmptyState
+                    icon={Terminal}
+                    title={zh ? '视图已清空' : 'View cleared'}
+                    description={
+                      zh
+                        ? '新产生的日志会继续出现在这里。'
+                        : 'New log records will keep streaming in here.'
+                    }
+                    action={
+                      <Button size="sm" variant="secondary" onPress={() => setHiddenBefore(0)}>
+                        <RotateCcw size={14} aria-hidden />
+                        {zh ? '显示全部日志' : 'Show all logs'}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <EmptyState icon={Terminal} title={t('logs.empty')} description={t('logs.emptyHint')} />
+                )
+              ) : (
+                rendered.map((record, index) => (
+                  <LogRow key={`${record.timestamp}-${index}`} record={record} onCopy={copyRecord} />
+                ))
+              )}
+            </div>
+
+            {paused ? (
+              <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3">
+                <button
+                  type="button"
+                  onClick={resume}
+                  className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-surface/95 px-3 py-1.5 text-[11px] font-medium text-amber-600 shadow-lg backdrop-blur transition-colors hover:border-amber-500/60 dark:text-amber-400"
+                >
+                  <Play size={12} aria-hidden />
+                  {newSincePause > 0 ? t('logs.newSincePause', { n: newSincePause }) : t('logs.paused')}
+                  <span className="text-muted">·</span>
+                  <span>{t('logs.resume')}</span>
+                </button>
               </div>
             ) : null}
-
-            {filteredOut ? (
-              hasFilters ? (
-                <EmptyState
-                  icon={SearchX}
-                  title={locale === 'zh-CN' ? '没有匹配的日志' : 'No matching logs'}
-                  description={
-                    locale === 'zh-CN'
-                      ? '试试更换关键词，或调整级别与来源筛选。'
-                      : 'Try a different keyword, or adjust the level and source filters.'
-                  }
-                  action={
-                    <Button size="sm" variant="secondary" onPress={resetFilters}>
-                      <RotateCcw size={14} />
-                      {locale === 'zh-CN' ? '重置筛选' : 'Reset filters'}
-                    </Button>
-                  }
-                />
-              ) : hiddenBefore > 0 ? (
-                <EmptyState
-                  icon={Terminal}
-                  title={locale === 'zh-CN' ? '视图已清空' : 'View cleared'}
-                  description={
-                    locale === 'zh-CN'
-                      ? '新产生的日志会继续出现在这里。'
-                      : 'New log records will keep streaming in here.'
-                  }
-                  action={
-                    <Button size="sm" variant="secondary" onPress={() => setHiddenBefore(0)}>
-                      <RotateCcw size={14} />
-                      {locale === 'zh-CN' ? '显示全部日志' : 'Show all logs'}
-                    </Button>
-                  }
-                />
-              ) : (
-                <EmptyState icon={Terminal} title={t('logs.empty')} description={t('logs.emptyHint')} />
-              )
-            ) : (
-              rendered.map((record, index) => (
-                <LogRow key={`${record.timestamp}-${index}`} record={record} onCopy={copyRecord} />
-              ))
-            )}
-          </div>
-        </Section>
+          </section>
+        </div>
       )}
     </div>
   )

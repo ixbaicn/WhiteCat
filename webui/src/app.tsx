@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Spinner } from '@heroui/react'
 import { RefreshCw, WifiOff } from 'lucide-react'
 import { AppLayout } from './components/layout'
@@ -10,7 +10,6 @@ import { client } from './lib/protocol'
 import { cn } from './lib/utils'
 import DashboardPage from './pages/dashboard'
 import PluginsPage from './pages/plugins'
-import PluginDetailPage from './pages/plugin-detail'
 import MarketPage from './pages/market'
 import LogsPage from './pages/logs'
 import SettingsPage from './pages/settings'
@@ -78,6 +77,13 @@ function ConnectionScreen({ status }: { status: 'connecting' | 'reconnecting' | 
   )
 }
 
+/** Old `/plugins/:path` deep links now open the inspector instead. */
+function LegacyPluginRedirect() {
+  const location = useLocation()
+  const path = location.pathname.replace(/^\/plugins\//, '')
+  return <Navigate to={path ? `/plugins?plugin=${encodeURIComponent(path)}` : '/plugins'} replace />
+}
+
 function NotFoundPage() {
   const { t } = useI18n()
   return (
@@ -123,7 +129,7 @@ function AppRoutes() {
       <Route element={<AppLayout />}>
         <Route index element={<DashboardPage />} />
         <Route path="plugins" element={<PluginsPage />} />
-        <Route path="plugins/*" element={<PluginDetailPage />} />
+        <Route path="plugins/*" element={<LegacyPluginRedirect />} />
         <Route path="market" element={<MarketPage />} />
         <Route path="logs" element={<LogsPage />} />
         <Route path="settings" element={<SettingsPage />} />
