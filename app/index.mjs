@@ -41,7 +41,7 @@ const app = await loader.createApp()
 // A restart cannot be performed in-process; ask the operator to restart instead
 // of exiting the dev session with a half-written config.
 loader.fullReload = () => {
-  app.logger('app').warn('a restart is required to apply this change — restart `yarn dev`.')
+  app.logger('app').warn('a restart is required to apply this change — restart `npm run dev` (or `yarn dev`).')
 }
 
 applyConsole(app, { devMode: DEV })
@@ -54,7 +54,7 @@ console.log('')
 console.log(`  WhiteCat Console  ${`http://${host}:${port}/`}`)
 console.log(`  mode              ${DEV ? 'development (Vite HMR)' : 'production'}`)
 console.log(`  config            ${CONFIG_FILE}`)
-if (!DEV) console.log('  frontend          webui/dist (run `yarn build` after changing the UI)')
+if (!DEV) console.log('  frontend          webui/dist (run `npm run build` after changing the UI)')
 console.log('')
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

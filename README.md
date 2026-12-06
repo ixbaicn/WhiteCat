@@ -46,47 +46,57 @@ yarn dev│  app/index.mjs                             │
 
 ## 快速开始
 
+需要 **Node.js >= 22**。Windows / macOS / Linux 可直接使用自带的 npm：
+
 ```bash
-# 需要 Node.js >= 22 与 corepack
-corepack enable
-yarn install
+npm install
 
 # 开发模式：后端 + 前端 HMR，一条命令
-yarn dev
+npm run dev
 # → http://127.0.0.1:5140/
+```
+
+也可以使用 Yarn 4（Corepack）：
+
+```bash
+corepack enable
+yarn install
+yarn dev
 ```
 
 开发模式下：
 
 - 修改 `webui/src/**`：浏览器热更新（Vite HMR + React Refresh）；
-- 修改 `server/console.mjs` / `app/index.mjs`：重启 `yarn dev`；
-- 修改框架源码（`packages/`、`plugins/`）：`yarn dev` 启动前会自动执行 `yakumo esbuild`；改动后重新运行 `yarn dev` 即可；
+- 修改 `server/console.mjs` / `app/index.mjs`：重启 `npm run dev`；
+- 修改框架源码（`packages/`、`plugins/`）：`npm run dev` 启动前会自动执行 `yakumo esbuild`；改动后重新运行即可；
 - 在控制台里修改插件配置 / 启用停用 / 增删插件：写入 `koishi.dev.yml`，可自行查看调试。
 
 ```bash
 # 生产构建：后端类型构建 + 前端静态产物
-yarn build
+npm run build
 
 # 生产运行：同一端口托管 UI 与 WebSocket
-yarn start
+npm start
 # → http://127.0.0.1:5140/
 ```
 
-### 常用命令
+### 常用命令（npm；Yarn 4 将 `npm run x` 换成 `yarn x`）
 
 | 命令 | 说明 |
 | --- | --- |
-| `yarn dev` | 构建后端运行时并启动开发环境（Vite HMR） |
-| `yarn start` | 生产模式运行已构建应用 |
-| `yarn build` | `build:backend` + `build:web` |
-| `yarn build:backend` | `yakumo esbuild` + `yakumo tsc` |
-| `yarn build:web` | 构建 `webui/dist` |
-| `yarn test` | 前端单元/渲染测试（默认） |
-| `yarn test:all` | 后端 mocha 测试 + 前端测试 |
-| `yarn test:backend` | 后端 mocha 测试（需要 Node 20；Node 24 的 ESM require 兼容问题见上游） |
-| `yarn typecheck:web` | 前端 strict TypeScript 检查 |
+| `npm run dev` | 构建后端运行时并启动开发环境（Vite HMR） |
+| `npm start` | 生产模式运行已构建应用 |
+| `npm run build` | `build:backend` + `build:web` |
+| `npm run build:backend` | `yakumo esbuild` + `yakumo tsc` |
+| `npm run build:web` | 构建 `webui/dist` |
+| `npm test` | 前端单元/渲染测试（默认） |
+| `npm run test:all` | 后端 mocha 测试 + 前端测试 |
+| `npm run test:backend` | 后端 mocha 测试（需要 Node 20；Node 24 的 ESM require 兼容问题见上游） |
+| `npm run typecheck:web` | 前端 strict TypeScript 检查 |
 
-> 本环境如遇 `permission denied`（/tmp 被 noexec 挂载），可先 `export TMPDIR=<可执行目录>` 再运行 yarn 命令。
+> **Windows 用户**：仓库已去掉 `workspace:` 协议，`npm install` 会正确链接 `packages/` 下的本地工作区，不需要 Corepack/Yarn 4。
+> 如果之前用失败的 install 留下残留，先删除 `node_modules`（以及 npm 生成的 `package-lock.json`，如需）再重新 `npm install`。
+> Linux 若 `/tmp` 为 noexec 挂载，Yarn 4 可先 `export TMPDIR=<可执行目录>`。
 
 ---
 

@@ -674,7 +674,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@koishijs/loader@npm:4.6.11, @koishijs/loader@workspace:*, @koishijs/loader@workspace:packages/loader":
+"@koishijs/loader@npm:4.6.11, @koishijs/loader@workspace:packages/loader":
   version: 0.0.0-use.local
   resolution: "@koishijs/loader@workspace:packages/loader"
   dependencies:
@@ -823,7 +823,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@koishijs/plugin-server@npm:^3.2.9, @koishijs/plugin-server@workspace:*, @koishijs/plugin-server@workspace:plugins/server":
+"@koishijs/plugin-server@npm:3.2.9, @koishijs/plugin-server@npm:^3.2.9, @koishijs/plugin-server@workspace:plugins/server":
   version: 0.0.0-use.local
   resolution: "@koishijs/plugin-server@workspace:plugins/server"
   dependencies:
@@ -1322,11 +1322,11 @@ __metadata:
     "@heroui/styles": "npm:^3.2.8"
     "@internationalized/date": "npm:^3.12.4"
     "@koishijs/console": "npm:^5.30.11"
-    "@koishijs/loader": "workspace:*"
+    "@koishijs/loader": "npm:4.6.11"
     "@koishijs/plugin-config": "npm:^2.8.7"
     "@koishijs/plugin-http": "npm:^0.6.3"
     "@koishijs/plugin-proxy-agent": "npm:^0.3.3"
-    "@koishijs/plugin-server": "workspace:*"
+    "@koishijs/plugin-server": "npm:3.2.9"
     "@koishijs/plugin-status": "npm:^7.4.10"
     "@react-aria/ssr": "npm:^3.10.1"
     "@react-aria/utils": "npm:^3.34.1"
@@ -1352,7 +1352,7 @@ __metadata:
     globby: "npm:^11.1.0"
     jsdom: "npm:^31.0.1"
     kleur: "npm:^4.1.5"
-    koishi: "workspace:*"
+    koishi: "npm:4.18.11"
     latest-version: "npm:^5.1.0"
     lucide-react: "npm:^1.88.0"
     mocha: "npm:^9.2.2"
@@ -5419,7 +5419,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"koishi@npm:^4.18.11, koishi@workspace:*, koishi@workspace:packages/koishi":
+"koishi@npm:4.18.11, koishi@npm:^4.18.11, koishi@workspace:packages/koishi":
   version: 0.0.0-use.local
   resolution: "koishi@workspace:packages/koishi"
   dependencies:

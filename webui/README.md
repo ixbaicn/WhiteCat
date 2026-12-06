@@ -7,25 +7,24 @@
 ## 开发
 
 ```bash
-# 仓库根目录
-corepack enable
-yarn install
-yarn dev            # 后端 + 前端 HMR，同一个端口 http://127.0.0.1:5140/
+# 仓库根目录（npm 即可；也可用 Yarn 4/Corepack）
+npm install
+npm run dev         # 后端 + 前端 HMR，同一个端口 http://127.0.0.1:5140/
 ```
 
 `yarn dev` 时控制台后端会在同一个 HTTP 服务上挂载 Vite middleware：
 
 - 修改 `webui/src/**` → React Fast Refresh / HMR；
 - 修改 `server/**`、`app/**` → 重启 `yarn dev`；
-- 生产构建：`yarn build`（同时构建后端与 `webui/dist`）；
-- 生产运行：`yarn start`。
+- 生产构建：`npm run build`（同时构建后端与 `webui/dist`）；
+- 生产运行：`npm start`。
 
 ## 测试
 
 ```bash
-yarn typecheck:web   # strict TypeScript
-yarn test:web        # 协议 / Schema 图 / 页面渲染 / 真实后端快照
-yarn build:web       # 仅构建前端静态产物
+npm run typecheck:web   # strict TypeScript
+npm run test:web        # 协议 / Schema 图 / 页面渲染 / 真实后端快照
+npm run build:web       # 仅构建前端静态产物
 ```
 
 ## 技术栈

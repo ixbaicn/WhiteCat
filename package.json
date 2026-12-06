@@ -26,25 +26,25 @@
     "yakumo": "yarn workspace @root/yakumo",
     "clean": "node -r esbuild-register build/clean",
     "compile": "yakumo esbuild",
-    "build": "yarn build:backend && yarn build:web",
+    "build": "npm run build:backend && npm run build:web",
     "bump": "yakumo version",
     "dep": "yakumo upgrade",
     "pub": "yakumo publish",
     "lint": "eslint packages plugins --ext=ts --cache",
-    "test": "yarn test:web",
-    "test:json": "shx rm -rf coverage && c8 -r json yarn test:backend",
-    "test:html": "shx rm -rf coverage && c8 -r html yarn test:backend",
-    "test:text": "shx rm -rf coverage && c8 -r text yarn test:backend",
+    "test": "npm run test:web",
+    "test:json": "shx rm -rf coverage && c8 -r json npm run test:backend",
+    "test:html": "shx rm -rf coverage && c8 -r html npm run test:backend",
+    "test:text": "shx rm -rf coverage && c8 -r text npm run test:backend",
     "dev": "yakumo esbuild && cross-env NODE_ENV=development node app/index.mjs",
     "start": "cross-env NODE_ENV=production node app/index.mjs",
     "build:runtime": "yakumo esbuild",
     "build:types": "yakumo tsc",
-    "build:backend": "yarn build:runtime && yarn build:types",
+    "build:backend": "npm run build:runtime && npm run build:types",
     "build:web": "vite build --config webui/vite.config.ts",
     "typecheck:web": "tsc -p webui/tsconfig.json --noEmit",
     "test:backend": "yakumo mocha -r esbuild-register -r yml-register --exit",
     "test:web": "vitest run --config webui/vitest.config.ts",
-    "test:all": "yarn test:backend && yarn test:web"
+    "test:all": "npm run test:backend && npm run test:web"
   },
   "license": "MIT",
   "devDependencies": {
@@ -99,12 +99,12 @@
   },
   "dependencies": {
     "@koishijs/console": "^5.30.11",
-    "@koishijs/loader": "workspace:*",
+    "@koishijs/loader": "4.6.11",
     "@koishijs/plugin-config": "^2.8.7",
     "@koishijs/plugin-http": "^0.6.3",
     "@koishijs/plugin-proxy-agent": "^0.3.3",
-    "@koishijs/plugin-server": "workspace:*",
+    "@koishijs/plugin-server": "3.2.9",
     "@koishijs/plugin-status": "^7.4.10",
-    "koishi": "workspace:*"
+    "koishi": "4.18.11"
   }
 }
