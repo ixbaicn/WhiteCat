@@ -124,3 +124,7 @@ cd webui
 npm ci && npm run build      # 构建纯静态产物
 node scripts/deploy.mjs      # 在机器人项目目录下部署（自动定位 plugin-console）
 ```
+
+## License
+
+MIT — see the repository root [LICENSE](../LICENSE). The console is an independent implementation (not a port of the AGPL-licensed official Vue client), so it is distributed under the same MIT terms as the WhiteCat framework.

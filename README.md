@@ -1,11 +1,10 @@
 <div align="center">
-  <img width="120" src="./webui/public/logo.svg" alt="WhiteCat logo">
+  <img width="120" src="./webui/public/logo.png" alt="WhiteCat logo">
   <h1>WhiteCat</h1>
   <p>基于 Koishi 的跨平台聊天机器人框架 · 搭载全新 <strong>WhiteCat Console</strong> 控制台</p>
 
   [![main](https://img.shields.io/badge/branch-main-8b5cf6?style=flat-square)](https://github.com/ixbaicn/WhiteCat/tree/main)
-  [![framework](https://img.shields.io/badge/framework-MIT-06b6d4?style=flat-square)](./LICENSE)
-  [![webui](https://img.shields.io/badge/webui-AGPL--3.0-f59e0b?style=flat-square)](./webui/README.md)
+  [![license](https://img.shields.io/badge/license-MIT-06b6d4?style=flat-square)](./LICENSE)
   ![node](https://img.shields.io/badge/Node.js-22%2B-3c873a?style=flat-square)
 </div>
 
@@ -132,8 +131,10 @@ yarn test
 
 ## 许可证
 
-- 框架与内置插件：沿用上游 **MIT** 协议（见 [`LICENSE`](./LICENSE)）。
-- 控制台前端 `webui/`：当前声明 **AGPL-3.0**（与官方 webui 保持一致），详见 [`webui/README.md`](./webui/README.md)。
+本项目统一采用 **MIT** 协议（见 [`LICENSE`](./LICENSE)）：
+
+- 框架核心与内置插件沿用上游 Koishi 的 MIT 协议；
+- 控制台前端 `webui/` 为 WhiteCat 独立重写实现（未复用官方 Vue 客户端代码），同样以 **MIT** 协议发布。
 
 ---
 

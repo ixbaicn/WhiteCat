@@ -428,7 +428,7 @@ function AboutPanel() {
           <InfoRow label={t('settings.frontend')}><span className="wc-mono">{__APP_VERSION__}</span></InfoRow>
           <InfoRow label={t('settings.build')}><span className="wc-mono">{__BUILD_TIME__.slice(0, 19).replace('T', ' ')}</span></InfoRow>
           <InfoRow label={t('settings.protocol')}>{t('settings.protocolValue')}</InfoRow>
-          <InfoRow label={t('settings.license')}>AGPL-3.0</InfoRow>
+          <InfoRow label={t('settings.license')}>MIT</InfoRow>
         </div>
       </Section>
 

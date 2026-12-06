@@ -23,24 +23,7 @@ import { cn } from '../lib/utils'
 type LoginMode = 'password' | 'token'
 
 function BrandMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden>
-      <defs>
-        <linearGradient id="wc-login-brand" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#8b5cf6" />
-          <stop offset="1" stopColor="#06b6d4" />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="18" fill="url(#wc-login-brand)" />
-      <path
-        d="M20 18c0 8-2 12-6 16 4 1 6 4 6 8v4h8v-9c0-3 1-5 4-5s4 2 4 5v9h8v-4c0-4 2-7 6-8-4-4-6-8-6-16H20z"
-        fill="#fff"
-        opacity=".96"
-      />
-      <circle cx="24" cy="27" r="2" fill="#1e1b4b" />
-      <circle cx="40" cy="27" r="2" fill="#1e1b4b" />
-    </svg>
-  )
+  return <img src="./logo.png" alt="WhiteCat" className={className} />
 }
 
 export default function LoginPage() {
@@ -123,9 +106,9 @@ export default function LoginPage() {
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-background">
       {/* Brand glow backdrop */}
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -top-40 left-1/2 h-[540px] w-[760px] -translate-x-1/2 rounded-full bg-linear-to-br from-violet-500/25 via-fuchsia-500/10 to-cyan-400/25 blur-3xl" />
+        <div className="absolute -top-40 left-1/2 h-[540px] w-[760px] -translate-x-1/2 rounded-full bg-linear-to-br from-blue-500/25 via-sky-500/10 to-cyan-400/25 blur-3xl" />
         <div className="absolute -bottom-48 -right-24 h-[420px] w-[420px] rounded-full bg-linear-to-tr from-cyan-400/15 via-sky-500/10 to-transparent blur-3xl" />
-        <div className="absolute -bottom-40 -left-28 h-[380px] w-[380px] rounded-full bg-linear-to-tr from-violet-500/15 via-indigo-500/10 to-transparent blur-3xl" />
+        <div className="absolute -bottom-40 -left-28 h-[380px] w-[380px] rounded-full bg-linear-to-tr from-blue-500/15 via-sky-500/10 to-transparent blur-3xl" />
       </div>
 
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-10 sm:py-14">
@@ -138,7 +121,7 @@ export default function LoginPage() {
 
             <div className="flex flex-col items-center text-center">
               <span className="relative mb-4 flex size-14 items-center justify-center">
-                <span aria-hidden className="absolute inset-0 rounded-2xl bg-linear-to-br from-violet-500/35 to-cyan-400/35 blur-lg" />
+                <span aria-hidden className="absolute inset-0 rounded-2xl bg-linear-to-br from-blue-500/35 to-cyan-400/35 blur-lg" />
                 <BrandMark className="relative size-14 drop-shadow-sm" />
               </span>
               <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{t('login.title')}</h1>

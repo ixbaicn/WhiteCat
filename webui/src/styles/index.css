@@ -201,8 +201,8 @@ body {
  * ------------------------------------------------------------------------- */
 
 :root {
-  /* Brand accent: violet instead of HeroUI's default blue. */
-  --accent: oklch(0.58 0.205 293);
+  /* Brand accent sampled from the WhiteCat logo (blue → cyan). */
+  --accent: oklch(0.6 0.21 255);
   --accent-foreground: oklch(0.99 0 0);
   --radius: 0.75rem;
 }
@@ -225,7 +225,7 @@ body {
   position: relative;
   background:
     radial-gradient(58% 42% at 8% -8%, color-mix(in oklab, var(--accent) 12%, transparent), transparent 70%),
-    radial-gradient(46% 36% at 100% 0%, color-mix(in oklab, oklch(0.72 0.14 200) 10%, transparent), transparent 70%),
+    radial-gradient(46% 36% at 100% 0%, color-mix(in oklab, oklch(0.78 0.14 210) 12%, transparent), transparent 70%),
     var(--background);
 }
 

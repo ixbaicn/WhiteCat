@@ -16,20 +16,7 @@ import SettingsPage from './pages/settings'
 import LoginPage from './pages/login'
 
 function BrandMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden>
-      <defs>
-        <linearGradient id="wc-splash" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#8b5cf6" />
-          <stop offset="1" stopColor="#06b6d4" />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="18" fill="url(#wc-splash)" />
-      <path d="M20 18c0 8-2 12-6 16 4 1 6 4 6 8v4h8v-9c0-3 1-5 4-5s4 2 4 5v9h8v-4c0-4 2-7 6-8-4-4-6-8-6-16H20z" fill="#fff" opacity=".96" />
-      <circle cx="24" cy="27" r="2" fill="#1e1b4b" />
-      <circle cx="40" cy="27" r="2" fill="#1e1b4b" />
-    </svg>
-  )
+  return <img src="./logo.png" alt="WhiteCat" className={className} />
 }
 
 function BootScreen() {
