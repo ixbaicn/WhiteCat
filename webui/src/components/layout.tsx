@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Avatar, Button, Dropdown, Input, Label, Modal } from '@heroui/react'
 import {
   Blocks,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Command,
@@ -410,8 +411,40 @@ function SidebarContent({
   onNavigate?(): void
 }) {
   const { t } = useI18n()
+  const location = useLocation()
   const envinfo = useService<{ koishi?: Record<string, string> }>('envinfo')
   const version = envinfo?.koishi?.Console
+
+  // Accordion category state: only remember explicitly collapsed sections, so
+  // new sections stay open by default.
+  const [closedSections, setClosedSections] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('wc-sidebar-sections') ?? '{}')
+    } catch {
+      return {}
+    }
+  })
+  const activeSection = useMemo(() => {
+    const path = location.pathname
+    return NAV_SECTIONS.find((section) =>
+      section.items.some((item) => (item.end ? path === item.to : path.startsWith(item.to))),
+    )?.key
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (!activeSection) return
+    setClosedSections((current) => (current[activeSection] ? { ...current, [activeSection]: false } : current))
+  }, [activeSection])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('wc-sidebar-sections', JSON.stringify(closedSections))
+    } catch {}
+  }, [closedSections])
+
+  const toggleSection = (key: string) => {
+    setClosedSections((current) => ({ ...current, [key]: !current[key] }))
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -436,43 +469,60 @@ function SidebarContent({
       </div>
 
       <nav className="wc-scroll min-h-0 flex-1 overflow-y-auto px-2 py-4">
-        {NAV_SECTIONS.map(({ key, items }) => (
-          <div key={key} className="mb-5">
-            {!collapsed ? (
-              <div className="mb-1.5 px-3 text-[10px] font-semibold tracking-[0.12em] text-muted uppercase">{t(key)}</div>
-            ) : (
-              <div className="mx-auto mb-2 h-px w-8 bg-border" />
-            )}
-            <div className="space-y-0.5">
-              {items.map((item) => {
-                const Icon = item.icon
-                return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    onClick={onNavigate}
-                    title={collapsed ? t(item.label) : undefined}
-                    className={({ isActive }) =>
-                      cn(
-                        'group relative flex items-center gap-3 rounded-xl py-2 text-sm font-medium transition-colors',
-                        collapsed ? 'justify-center px-0' : 'px-3',
-                        isActive ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-foreground/5 hover:text-foreground',
-                      )
-                    }
-                  >
-                    {({ isActive }) => (
-                      <>
-                        <Icon size={18} strokeWidth={isActive ? 2.1 : 1.9} className="shrink-0" />
-                        {!collapsed ? <span className="truncate">{t(item.label)}</span> : null}
-                      </>
-                    )}
-                  </NavLink>
-                )
-              })}
+        {NAV_SECTIONS.map(({ key, items }, sectionIndex) => {
+          const open = collapsed || !closedSections[key]
+          const sectionId = `nav-section-${key}`
+          return (
+            <div key={key} className="mb-2 last:mb-0">
+              {collapsed ? (
+                sectionIndex > 0 ? <div className="mx-auto mb-2 h-px w-8 bg-border" /> : null
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => toggleSection(key)}
+                  aria-expanded={open}
+                  aria-controls={sectionId}
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[10px] font-semibold tracking-[0.12em] text-muted uppercase transition-colors hover:bg-foreground/5 hover:text-foreground"
+                >
+                  <span>{t(key)}</span>
+                  <ChevronDown
+                    size={13}
+                    className={cn('shrink-0 transition-transform duration-200', !open && '-rotate-90')}
+                    aria-hidden
+                  />
+                </button>
+              )}
+              <div id={sectionId} hidden={!open} className={cn(collapsed ? 'mt-1' : 'mt-0.5', 'space-y-0.5')}>
+                {items.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      onClick={onNavigate}
+                      title={collapsed ? t(item.label) : undefined}
+                      className={({ isActive }) =>
+                        cn(
+                          'group relative flex items-center gap-3 rounded-lg py-2 text-sm font-medium transition-colors',
+                          collapsed ? 'justify-center px-0' : 'px-3',
+                          isActive ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-foreground/5 hover:text-foreground',
+                        )
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <Icon size={18} strokeWidth={isActive ? 2.1 : 1.9} className="shrink-0" />
+                          {!collapsed ? <span className="truncate">{t(item.label)}</span> : null}
+                        </>
+                      )}
+                    </NavLink>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </nav>
 
       <div className={cn('shrink-0 border-t border-border p-2.5', collapsed && 'px-1.5')}>

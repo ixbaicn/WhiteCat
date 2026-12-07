@@ -45,6 +45,14 @@ describe('Console interaction model', () => {
     expect(screen.getAllByText('插件市场').length).toBeGreaterThan(0)
     expect(screen.getByTitle('收起侧边栏')).toBeTruthy()
 
+    // categories are accordions: clicking a section header collapses its items
+    const manageSection = screen.getByRole('button', { name: '管理' })
+    expect(manageSection.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(manageSection)
+    expect(manageSection.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(manageSection)
+    expect(manageSection.getAttribute('aria-expanded')).toBe('true')
+
     // the mobile menu button opens the drawer on narrow screens
     fireEvent.click(screen.getByLabelText('展开侧边栏'))
     expect(await screen.findByLabelText('关闭')).toBeTruthy()
