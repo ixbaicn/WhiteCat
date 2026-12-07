@@ -24,7 +24,7 @@ function PageLoading() {
       <div className="h-8 w-52 animate-pulse rounded-xl bg-foreground/6" />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }, (_, index) => (
-          <div key={index} className="h-40 animate-pulse rounded-2xl border border-border bg-surface/60" />
+          <div key={index} className="h-40 animate-pulse rounded-xl border border-border bg-surface/60" />
         ))}
       </div>
     </div>
@@ -58,8 +58,8 @@ function ConnectionScreen({ status }: { status: 'connecting' | 'reconnecting' | 
   const [retrying, setRetrying] = useState(false)
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-surface p-8 text-center shadow-xl">
-        <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-500">
+      <div className="w-full max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-xl">
+        <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-xl bg-rose-500/10 text-rose-500">
           <WifiOff size={30} strokeWidth={1.7} />
         </div>
         <h1 className="text-lg font-semibold text-foreground">{t('connection.error')}</h1>

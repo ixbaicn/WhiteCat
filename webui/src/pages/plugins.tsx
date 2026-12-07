@@ -103,7 +103,7 @@ const PluginCard = memo(function PluginCard({
       role="button"
       tabIndex={0}
       className={cn(
-        'wc-cv group relative flex cursor-pointer flex-col gap-3 rounded-2xl border bg-surface p-4 text-left shadow-sm transition-all duration-200',
+        'wc-cv group relative flex cursor-pointer flex-col gap-3 rounded-xl border bg-surface p-4 text-left shadow-sm transition-all duration-200',
         'hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/25',
         node.disabled ? 'border-dashed border-border opacity-90' : 'border-border',
         health === 'failed' && 'border-rose-500/40',
@@ -285,7 +285,7 @@ function GroupLane({
         onDrop()
       }}
       className={cn(
-        'rounded-2xl border border-border bg-surface-secondary/40 transition-colors',
+        'rounded-xl border border-border bg-surface-secondary/40 transition-colors',
         dropActive && 'wc-drop-zone',
         node.disabled && 'opacity-85',
       )}
@@ -867,7 +867,7 @@ export default function PluginsPage() {
         }
       />
 
-      <div className="mb-5 rounded-2xl border border-border bg-surface/80 p-3 shadow-sm backdrop-blur">
+      <div className="mb-5 rounded-xl border border-border bg-surface/80 p-3 shadow-sm backdrop-blur">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative w-full lg:max-w-sm">
             <Input
@@ -932,7 +932,7 @@ export default function PluginsPage() {
       </div>
 
       {nothingVisible ? (
-        <div className="rounded-2xl border border-border bg-surface">
+        <div className="rounded-xl border border-border bg-surface">
           <EmptyState
             title={t('plugins.emptySearch')}
             description={t('plugins.emptyHint')}
@@ -958,7 +958,7 @@ export default function PluginsPage() {
                 void moveToRoot()
               }}
               className={cn(
-                'rounded-2xl border border-dashed border-border bg-surface/60 px-4 py-3 text-center text-xs text-muted transition-colors',
+                'rounded-xl border border-dashed border-border bg-surface/60 px-4 py-3 text-center text-xs text-muted transition-colors',
                 dropTarget === 'root' && 'wc-drop-zone border-accent/60 text-accent',
               )}
             >
@@ -985,7 +985,7 @@ export default function PluginsPage() {
       {/* selection action bar */}
       {selectionMode && selected.size > 0 ? (
         <div className="fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 md:bottom-6">
-          <div className="wc-rise flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface/95 p-2 ps-4 shadow-2xl backdrop-blur-xl">
+          <div className="wc-rise flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface/95 p-2 ps-4 shadow-2xl backdrop-blur-xl">
             <span className="text-xs font-medium text-foreground">{t('plugins.selectedCount', { n: selected.size })}</span>
             <div className="mx-1 h-5 w-px bg-border" />
             <Button size="sm" variant="secondary" isDisabled={busy === 'bulk'} onPress={() => void runBulk('enable')}>

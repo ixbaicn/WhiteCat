@@ -286,7 +286,7 @@ const MarketCard = memo(function MarketCard({ entry, index, busy, actionsDisable
     <Card
       onClick={() => onDetails(entry)}
       className={cn(
-        'wc-cv wc-rise group h-full cursor-pointer gap-0 overflow-hidden rounded-2xl border border-border bg-surface p-0 shadow-none transition-all duration-200',
+        'wc-cv wc-rise group h-full cursor-pointer gap-0 overflow-hidden rounded-xl border border-border bg-surface p-0 shadow-none transition-all duration-200',
         'hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/30',
         busy && 'pointer-events-none opacity-60',
       )}
@@ -438,7 +438,7 @@ function MarketToolbar({
   const filtered = shown !== total
 
   return (
-    <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border bg-surface/80 p-3 shadow-sm backdrop-blur lg:flex-row lg:items-center">
+    <div className="mb-4 flex flex-col gap-2.5 rounded-xl border border-border bg-surface/80 p-3 shadow-sm backdrop-blur lg:flex-row lg:items-center">
       <SearchField value={searchValue} onChange={onSearchChange} aria-label={t('common.search')} className="w-full lg:w-72">
         <SearchField.Group>
           <SearchField.SearchIcon />
@@ -1571,7 +1571,7 @@ export default function MarketPage() {
 
   function renderAuthNotice() {
     return (
-      <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
+      <div className="rounded-xl border border-border bg-surface/80 shadow-sm backdrop-blur">
         <Notice
           title={locale === 'zh-CN' ? '需要登录才能访问插件市场' : 'Sign in to access the market'}
           description={
@@ -1592,7 +1592,7 @@ export default function MarketPage() {
     if (!allEntries.length) {
       if (marketPayload === undefined) {
         return (
-          <div className="rounded-2xl border border-border bg-surface/80 px-6 py-10 shadow-sm backdrop-blur">
+          <div className="rounded-xl border border-border bg-surface/80 px-6 py-10 shadow-sm backdrop-blur">
             <LoadingState label={t('market.loading')} className="py-6" />
             <p className="text-center text-xs text-muted">{t('market.loadingHint')}</p>
             {scanning ? (
@@ -1613,7 +1613,7 @@ export default function MarketPage() {
       }
       if (failed > 0 || total === 0) {
         return (
-          <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
+          <div className="rounded-xl border border-border bg-surface/80 shadow-sm backdrop-blur">
             <ErrorState
               title={t('market.failed')}
               description={t('market.failedHint')}
@@ -1624,7 +1624,7 @@ export default function MarketPage() {
       }
       if (scanning) {
         return (
-          <div className="rounded-2xl border border-border bg-surface/80 px-6 py-10 shadow-sm backdrop-blur">
+          <div className="rounded-xl border border-border bg-surface/80 px-6 py-10 shadow-sm backdrop-blur">
             <LoadingState label={t('market.loading')} className="py-6" />
             <div className="mx-auto mt-2 max-w-md">
               <MiniProgress value={scanRatio} />
@@ -1633,7 +1633,7 @@ export default function MarketPage() {
         )
       }
       return (
-        <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
+        <div className="rounded-xl border border-border bg-surface/80 shadow-sm backdrop-blur">
           <EmptyState
             title={t('market.empty')}
             description={t('market.emptyHint')}
@@ -1667,7 +1667,7 @@ export default function MarketPage() {
         ) : null}
 
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
+          <div className="rounded-xl border border-border bg-surface/80 shadow-sm backdrop-blur">
             <EmptyState
               title={t('market.empty')}
               description={t('market.emptyHint')}
@@ -1721,7 +1721,7 @@ export default function MarketPage() {
   function renderInstalled() {
     if (packagesService === undefined) {
       return (
-        <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
+        <div className="rounded-xl border border-border bg-surface/80 shadow-sm backdrop-blur">
           <LoadingState label={t('market.loading')} />
         </div>
       )
@@ -1731,14 +1731,14 @@ export default function MarketPage() {
     }
     if (!installedEntries.length) {
       return (
-        <div className="rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
+        <div className="rounded-xl border border-border bg-surface/80 shadow-sm backdrop-blur">
           <EmptyState title={t('market.installedEmpty')} description={t('market.installedHint')} icon={Package} />
         </div>
       )
     }
 
     return (
-      <div className="overflow-hidden rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface/80 shadow-sm backdrop-blur">
         <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
           <SearchField
             value={installedQuery}
@@ -1895,7 +1895,7 @@ export default function MarketPage() {
                 total={allEntries.length}
               />
               {scanning ? (
-                <div className="mb-4 rounded-2xl border border-border bg-surface/80 p-3 shadow-sm backdrop-blur">
+                <div className="mb-4 rounded-xl border border-border bg-surface/80 p-3 shadow-sm backdrop-blur">
                   <div className="mb-2 flex items-center justify-between text-[11px] text-muted">
                     <span>{t('market.progress', { done: formatNumber(progress), total: formatNumber(total) })}</span>
                     {failed > 0 ? (

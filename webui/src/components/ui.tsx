@@ -134,7 +134,7 @@ export function EmptyState({
 }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-surface-secondary text-muted">
+      <span className="mb-4 flex size-14 items-center justify-center rounded-xl bg-surface-secondary text-muted">
         <Icon size={26} strokeWidth={1.6} />
       </span>
       <div className="text-base font-medium text-foreground">{title}</div>
@@ -170,7 +170,7 @@ export function ErrorState({
   const { t } = useI18n()
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-500">
+      <span className="mb-4 flex size-14 items-center justify-center rounded-xl bg-rose-500/10 text-rose-500">
         <AlertTriangle size={26} strokeWidth={1.7} />
       </span>
       <div className="text-base font-medium text-foreground">{title}</div>

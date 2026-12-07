@@ -113,7 +113,7 @@ export default function LoginPage() {
 
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-10 sm:py-14">
         <div className="w-full max-w-[420px]">
-          <div className="wc-rise relative overflow-hidden rounded-2xl border border-border bg-surface/85 p-6 shadow-2xl shadow-black/10 backdrop-blur-xl sm:p-8">
+          <div className="wc-rise relative overflow-hidden rounded-xl border border-border bg-surface/85 p-6 shadow-2xl shadow-black/10 backdrop-blur-xl sm:p-8">
             <div
               aria-hidden
               className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-accent/50 to-transparent"
@@ -121,7 +121,7 @@ export default function LoginPage() {
 
             <div className="flex flex-col items-center text-center">
               <span className="relative mb-4 flex size-14 items-center justify-center">
-                <span aria-hidden className="absolute inset-0 rounded-2xl bg-linear-to-br from-blue-500/35 to-cyan-400/35 blur-lg" />
+                <span aria-hidden className="absolute inset-0 rounded-xl bg-linear-to-br from-blue-500/35 to-cyan-400/35 blur-lg" />
                 <BrandMark className="relative size-14 drop-shadow-sm" />
               </span>
               <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{t('login.title')}</h1>
@@ -323,7 +323,7 @@ export default function LoginPage() {
             </Tabs>
 
             {busy ? (
-              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-2xl bg-background/70 backdrop-blur-md">
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-xl bg-background/70 backdrop-blur-md">
                 <Spinner size="lg" />
                 <span className="px-6 text-center text-sm text-muted">
                   {user ? t('login.welcomeBack', { name: user.name || t('auth.user') }) : t('common.loading')}

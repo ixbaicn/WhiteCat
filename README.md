@@ -110,6 +110,7 @@ npm start
 - **日志工作区**：级别/来源过滤栏（实时计数）+ 实时终端，跟随/暂停/新增计数。
 - **设置页**：纵向导航（外观/全局配置/账户/关于）。
 - **协议兼容**：`data` / `patch` / `response`、心跳、权限拦截、登录令牌，以及 schemastery `{ uid, refs }` Schema 图。
+- **统一 R 角**：所有 HeroUI 面板/控件默认继承主题圆角（`--radius`），开关保留 Miuix 胶囊、状态圆点保留圆形。
 - **性能**：按服务精准订阅（日志 patch 不会重渲染无关页面）、路由级代码分割、日志内存上限 3000 条、离屏卡片 `content-visibility`、长列表渲染上限与 `useDeferredValue` 搜索，移动端关闭大范围毛玻璃。
 
 > 默认应用包含 `config`、`status` 数据插件；`market` 因上游 `plugin-market` 与新版 `plugin-http` 的兼容问题暂未默认启用，市场页会显示不可用提示。可在 `app/koishi.template.yml` 中自行加回并安装对应包。

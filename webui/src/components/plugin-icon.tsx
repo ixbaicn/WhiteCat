@@ -73,8 +73,8 @@ export interface PluginIconProps {
 const SIZES = {
   sm: { wrapper: 'size-8 rounded-lg', icon: 16, svg: 'size-4' },
   md: { wrapper: 'size-10 rounded-xl', icon: 20, svg: 'size-5' },
-  lg: { wrapper: 'size-12 rounded-2xl', icon: 24, svg: 'size-6' },
-  xl: { wrapper: 'size-16 rounded-2xl', icon: 30, svg: 'size-8' },
+  lg: { wrapper: 'size-12 rounded-xl', icon: 24, svg: 'size-6' },
+  xl: { wrapper: 'size-16 rounded-xl', icon: 30, svg: 'size-8' },
 } as const
 
 export function PluginIcon({ pkg, name, size = 'md', className }: PluginIconProps) {

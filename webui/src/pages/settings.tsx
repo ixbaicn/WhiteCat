@@ -70,7 +70,7 @@ export default function SettingsPage() {
     <>
       <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')} />
       <div className="grid gap-5 lg:grid-cols-[236px_minmax(0,1fr)]">
-        <aside className="h-fit rounded-2xl border border-border bg-surface/85 p-2 shadow-sm backdrop-blur lg:sticky lg:top-24">
+        <aside className="h-fit rounded-xl border border-border bg-surface/85 p-2 shadow-sm backdrop-blur lg:sticky lg:top-24">
           <div className="flex gap-1 overflow-x-auto lg:flex-col">
             {SETTINGS_NAV.map((item) => {
               const Icon = item.icon
@@ -128,7 +128,7 @@ function AppearancePanel() {
                 type="button"
                 onClick={() => setMode(value)}
                 className={cn(
-                  'flex flex-col items-start gap-3 rounded-2xl border p-4 text-left transition-all',
+                  'flex flex-col items-start gap-3 rounded-xl border p-4 text-left transition-all',
                   mode === value ? 'border-accent bg-accent/5 shadow-sm' : 'border-border hover:border-accent/30 hover:bg-foreground/3',
                 )}
               >
@@ -177,7 +177,7 @@ function AppearancePanel() {
 
       <Section title={t('settings.appearancePreview')} description={t('settings.appearancePreviewHint')}>
         <div className="space-y-3">
-          <div className="rounded-2xl border border-border bg-background p-3">
+          <div className="rounded-xl border border-border bg-background p-3">
             <div className="mb-2 flex items-center gap-2">
               <span className="size-2 rounded-full bg-accent" />
               <span className="text-xs font-medium text-foreground">WhiteCat</span>
@@ -416,7 +416,7 @@ function AboutPanel() {
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
       <Section title={t('settings.about')} description={t('settings.aboutDesc')}>
         <div className="flex items-center gap-4">
-          <div className="flex size-14 items-center justify-center rounded-2xl bg-accent/10 text-accent">
+          <div className="flex size-14 items-center justify-center rounded-xl bg-accent/10 text-accent">
             <Globe size={26} />
           </div>
           <div>

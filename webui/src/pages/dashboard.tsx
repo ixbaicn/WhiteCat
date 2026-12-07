@@ -142,7 +142,7 @@ function Bento({
     <section
       className={cn(
         // Offscreen dashboard cards skip layout/paint until needed.
-        'wc-cv relative flex flex-col overflow-hidden rounded-3xl border border-border bg-surface/85 shadow-sm backdrop-blur-sm',
+        'wc-cv relative flex flex-col overflow-hidden rounded-xl border border-border bg-surface/85 shadow-sm backdrop-blur-sm',
         className,
       )}
     >
@@ -291,7 +291,7 @@ const QuickActions = memo(function QuickActions({ onNavigate }: { onNavigate(to:
             key={action.key}
             type="button"
             onClick={() => onNavigate(action.to)}
-            className="group flex flex-col items-start gap-2 rounded-2xl border border-border bg-background-secondary/40 p-3 text-left transition-colors hover:border-accent/40 hover:bg-background-secondary/70"
+            className="group flex flex-col items-start gap-2 rounded-xl border border-border bg-background-secondary/40 p-3 text-left transition-colors hover:border-accent/40 hover:bg-background-secondary/70"
           >
             <span className={cn('flex size-8 items-center justify-center rounded-xl', action.tone)}>
               <Icon size={16} />
@@ -481,7 +481,7 @@ const BotTile = memo(function BotTile({ bot, onOpenPlugin }: { bot: BotData; onO
       disabled={!path}
       onClick={handleOpen}
       className={cn(
-        'flex w-full items-center gap-3 rounded-2xl border border-border bg-background-secondary/40 p-3 text-left transition-colors',
+        'flex w-full items-center gap-3 rounded-xl border border-border bg-background-secondary/40 p-3 text-left transition-colors',
         path && 'hover:border-accent/40 hover:bg-background-secondary/70',
         !path && 'cursor-default',
       )}
@@ -614,7 +614,7 @@ const FailingPluginsCard = memo(function FailingPluginsCard() {
         </div>
       ) : (
         <div className="flex h-full flex-col items-center justify-center gap-2 py-6 text-center">
-          <span className="flex size-10 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-500">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500">
             <Blocks size={18} />
           </span>
           <div className="text-xs text-muted">{t('dashboard.noFailing')}</div>

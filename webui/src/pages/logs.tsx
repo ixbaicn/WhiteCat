@@ -520,7 +520,7 @@ export default function LogsPage() {
           {/* ---------------------------------------------------------------- */}
           <aside
             aria-label={t('logs.filters')}
-            className="wc-scroll overflow-hidden rounded-2xl border border-border bg-surface/85 shadow-sm backdrop-blur-sm lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto"
+            className="wc-scroll overflow-hidden rounded-xl border border-border bg-surface/85 shadow-sm backdrop-blur-sm lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto"
           >
             <div className="flex items-center gap-2 px-3.5 py-3">
               <SlidersHorizontal size={14} className="shrink-0 text-muted" aria-hidden />
@@ -741,7 +741,7 @@ export default function LogsPage() {
           {/* ---------------------------------------------------------------- */}
           {/* Live terminal panel                                               */}
           {/* ---------------------------------------------------------------- */}
-          <section className="relative flex min-h-[62vh] flex-col overflow-hidden rounded-2xl border border-border bg-surface/85 shadow-sm backdrop-blur-sm lg:h-[calc(100dvh-16rem)] lg:min-h-[520px]">
+          <section className="relative flex min-h-[62vh] flex-col overflow-hidden rounded-xl border border-border bg-surface/85 shadow-sm backdrop-blur-sm lg:h-[calc(100dvh-16rem)] lg:min-h-[520px]">
             <div className="flex flex-col gap-2.5 border-b border-border bg-surface/60 p-3 sm:flex-row sm:items-center">
               <SearchField
                 fullWidth
