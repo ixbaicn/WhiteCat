@@ -204,7 +204,14 @@ body {
   /* Brand accent sampled from the WhiteCat logo (blue → cyan). */
   --accent: oklch(0.6 0.21 255);
   --accent-foreground: oklch(0.99 0 0);
+  /* One R-angle scale: 12px everywhere. Tailwind's rounded-xl/2xl/3xl and
+   * HeroUI fields all resolve to the same value. */
   --radius: 0.75rem;
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-field: var(--radius);
+  --field-radius: var(--radius);
 }
 
 :root,
@@ -464,5 +471,14 @@ body {
   .badge,
   .accordion--surface
 ) {
+  border-radius: var(--radius);
+}
+
+/* Tailwind compiled rounded-xl to 1.5x the base radius (18px), which is what
+ * made sidebar items and cards look like capsules. Force the utility classes to
+ * the same 12px R-angle used by HeroUI controls. */
+.rounded-xl,
+.rounded-2xl,
+.rounded-3xl {
   border-radius: var(--radius);
 }
