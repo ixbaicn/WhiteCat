@@ -14,7 +14,7 @@ npm run dev         # 后端 + 前端 HMR，同一个端口 http://127.0.0.1:514
 
 `yarn dev` 时控制台后端会在同一个 HTTP 服务上挂载 Vite middleware：
 
-- 修改 `webui/src/**` → React Fast Refresh / HMR；
+- 修改 `webui/src/**` → React Fast Refresh / HMR（Vite HMR WebSocket 独立使用端口 24678，避免与 /status 的 WebSocket 冲突）；
 - 修改 `server/**`、`app/**` → 重启 `yarn dev`；
 - 生产构建：`npm run build`（同时构建后端与 `webui/dist`）；
 - 生产运行：`npm start`。

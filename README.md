@@ -66,7 +66,7 @@ yarn dev
 
 开发模式下：
 
-- 修改 `webui/src/**`：浏览器热更新（Vite HMR + React Refresh）；
+- 修改 `webui/src/**`：浏览器热更新（Vite HMR + React Refresh；HMR WebSocket 使用独立端口 **24678**，如系统弹出防火墙提示请允许）；
 - 修改 `server/console.mjs` / `app/index.mjs`：重启 `npm run dev`；
 - 修改框架源码（`packages/`、`plugins/`）：`npm run dev` 启动前会自动执行 `yakumo esbuild`；改动后重新运行即可；
 - 在控制台里修改插件配置 / 启用停用 / 增删插件：写入 `koishi.dev.yml`，可自行查看调试。

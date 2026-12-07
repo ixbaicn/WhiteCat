@@ -142,18 +142,23 @@ export class WhiteCatConsole extends Console {
       const host = ['0.0.0.0', '::'].includes(this.ctx.server.host) ? '127.0.0.1' : this.ctx.server.host
       const ui = `${this.config.uiPath}/`.replace(/^\/\//, '/')
       this.ctx.logger('console').info('webui is available at %c', `http://${host}:${port}${ui}`)
-      if (this.config.devMode) this.ctx.logger('console').info('development mode: Vite HMR + source maps enabled')
+      if (this.config.devMode) this.ctx.logger('console').info('development mode: Vite HMR + source maps enabled (HMR ws port %c)', String(process.env.WHITECAT_HMR_PORT || 24678))
     })
   }
 
   async startDevServer() {
     const { createServer } = await import('vite')
+    // Do NOT share the Koishi HTTP server with Vite's HMR websocket: the
+    // Koishi server installs its own 'upgrade' handler (for /status), and two
+    // websocket servers on one HTTP server corrupt each other's frames
+    // (RangeError: invalid status code). Give Vite a standalone HMR port.
+    const hmrPort = Number(process.env.WHITECAT_HMR_PORT) || 24678
     this.vite = await createServer({
       configFile: VITE_CONFIG,
       appType: 'spa',
       server: {
         middlewareMode: true,
-        hmr: { server: this.ctx.server._http },
+        ws: { port: hmrPort },
       },
     })
     const prefix = this.config.uiPath
