@@ -84,7 +84,7 @@ const LEVEL_STYLE: Record<LevelKind, LevelStyle> = {
 const RAIL_ROW = 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11.5px] transition-colors'
 const RAIL_ROW_ACTIVE = 'bg-accent/10 font-medium text-accent'
 const RAIL_ROW_IDLE = 'text-muted hover:bg-foreground/5 hover:text-foreground'
-const RAIL_COUNT = 'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums'
+const RAIL_COUNT = 'shrink-0 rounded-md px-1.5 py-0.5 text-[10px] tabular-nums'
 const RAIL_COUNT_ACTIVE = 'bg-accent/15 text-accent'
 const RAIL_COUNT_IDLE = 'bg-foreground/5 text-muted'
 
@@ -452,7 +452,7 @@ export default function LogsPage() {
                 {t('logs.filters')}
               </span>
               {activeFilterCount > 0 ? (
-                <span className="rounded-full bg-accent/12 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-accent">
+                <span className="rounded-md bg-accent/12 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-accent">
                   {activeFilterCount}
                 </span>
               ) : null}
@@ -685,7 +685,7 @@ export default function LogsPage() {
               <div className="flex flex-wrap items-center gap-1.5 sm:ms-auto sm:justify-end">
                 {livePill}
                 {paused && newSincePause > 0 ? (
-                  <span className="inline-flex items-center rounded-full bg-accent/10 px-2 py-1 text-[11px] font-medium tabular-nums text-accent">
+                  <span className="inline-flex items-center rounded-md bg-accent/10 px-2 py-1 text-[11px] font-medium tabular-nums text-accent">
                     {t('logs.newSincePause', { n: newSincePause })}
                   </span>
                 ) : null}

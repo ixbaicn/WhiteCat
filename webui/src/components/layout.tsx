@@ -67,7 +67,7 @@ function ConnectionPill({ compact = false }: { compact?: boolean }) {
     <div
       title={client.lastError || label}
       className={cn(
-        'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium',
+        'flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium',
         connected
           ? 'border-emerald-500/25 bg-emerald-500/8 text-emerald-600 dark:text-emerald-400'
           : status === 'closed'

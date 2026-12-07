@@ -1966,7 +1966,7 @@ export default function MarketPage() {
                     {Object.entries(bulkUpdates).map(([name, version]) => (
                       <span
                         key={name}
-                        className="wc-mono inline-flex items-center gap-1 rounded-full bg-foreground/5 px-2 py-0.5 text-[11px] text-muted"
+                        className="wc-mono inline-flex items-center gap-1 rounded-md bg-foreground/5 px-2 py-0.5 text-[11px] text-muted"
                       >
                         {name}
                         <span className="text-accent">{version}</span>

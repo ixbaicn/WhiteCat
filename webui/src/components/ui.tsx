@@ -107,9 +107,9 @@ export function StatCard({
         ) : null}
       </div>
       {progress !== undefined ? (
-        <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-foreground/8">
+        <div className="mt-4 h-1.5 w-full overflow-hidden rounded-sm bg-foreground/8">
           <div
-            className={cn('h-full rounded-full transition-[width] duration-500', barClass)}
+            className={cn('h-full rounded-sm transition-[width] duration-500', barClass)}
             style={{ width: `${Math.min(Math.max(progress * 100, 0), 100)}%` }}
           />
         </div>
@@ -208,7 +208,7 @@ export function HealthChip({ health, className }: { health: PluginHealth; classN
   const { t } = useI18n()
   const meta = HEALTH_META[health] ?? HEALTH_META.unknown
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium', meta.className, className)}>
+    <span className={cn('inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium', meta.className, className)}>
       <span
         className={cn('size-1.5 rounded-full', {
           'bg-emerald-500': health === 'active',
@@ -241,7 +241,7 @@ export function ToneChip({
     neutral: 'bg-foreground/6 text-muted',
   }
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium', tones[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium', tones[tone], className)}>
       {children}
     </span>
   )
@@ -288,8 +288,8 @@ export function MiniProgress({ value, tone = 'accent' }: { value: number; tone?:
     danger: 'bg-rose-500',
   }
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/8">
-      <div className={cn('h-full rounded-full transition-[width] duration-500', bars[tone])} style={{ width: `${Math.min(Math.max(value * 100, 0), 100)}%` }} />
+    <div className="h-1.5 w-full overflow-hidden rounded-sm bg-foreground/8">
+      <div className={cn('h-full rounded-sm transition-[width] duration-500', bars[tone])} style={{ width: `${Math.min(Math.max(value * 100, 0), 100)}%` }} />
     </div>
   )
 }

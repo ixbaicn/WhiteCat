@@ -557,7 +557,7 @@ export default function DashboardPage() {
               </div>
               <div className="flex flex-wrap gap-1">
                 {stats.servicesTop.slice(0, 4).map((service) => (
-                  <span key={service} className="rounded-full bg-foreground/5 px-2 py-0.5 text-[10px] text-muted">
+                  <span key={service} className="rounded-md bg-foreground/5 px-2 py-0.5 text-[10px] text-muted">
                     {service}
                   </span>
                 ))}
