@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { client } from './protocol'
-import { useConsole } from './console'
+import { useConnected, useKeyPresence, useService } from './console'
 import type { AuthUser } from './types'
 
 interface StoredAuth {
@@ -44,22 +44,25 @@ function writeStored(value: StoredAuth | null) {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const state = useConsole()
-  const data = state.data
-  const user: AuthUser | null = 'user' in data ? (data.user ?? null) : null
-  const connected = client.status === 'connected'
+  // Targeted subscriptions keep the whole app tree from re-rendering whenever
+  // the logger streams a patch.
+  const rawUser = useService<AuthUser | null>('user')
+  const user = rawUser ?? null
+  const userPresent = useKeyPresence('user')
+  const packages = useService('packages')
+  const config = useService('config')
+  const market = useService('market')
+  const dependencies = useService('dependencies')
+  const entry = useService('entry')
+  const connected = useConnected()
 
   // Authority-protected services are answered with `null` when the console is
   // protected and the visitor is not authenticated. This is how the official
   // client discovers the login requirement as well.
   const protectedData =
-    ('packages' in data && data.packages === null) ||
-    ('config' in data && data.config === null) ||
-    ('market' in data && data.market === null) ||
-    ('dependencies' in data && data.dependencies === null) ||
-    ('entry' in data && data.entry === null)
+    packages === null || config === null || market === null || dependencies === null || entry === null
 
-  const available = 'user' in data || protectedData
+  const available = userPresent || protectedData
   const needLogin = available && !user
   const [booting, setBooting] = useState(false)
   const attempted = useRef(false)

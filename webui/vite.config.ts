@@ -46,11 +46,10 @@ export default defineConfig(({ command }) => ({
     sourcemap: false,
     rollupOptions: {
       output: {
-        // A single self-contained bundle keeps relative asset URLs valid when
-        // the console is served from a non-root uiPath.
-        inlineDynamicImports: true,
+        // Relative URLs keep the build valid under a non-root uiPath, while
+        // route-level code splitting keeps the initial payload small.
         entryFileNames: 'index.js',
-        chunkFileNames: 'assets/[name].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: (info) => {
           const name = info.names?.[0] ?? ''
           if (name.endsWith('.css')) return 'style.css'

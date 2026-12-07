@@ -19,6 +19,9 @@ const DEFAULT_TIMEOUT = 60_000
 const RECONNECT_BASE = 1_000
 const RECONNECT_MAX = 15_000
 
+/** Keep memory bounded when the logger streams for a long time. */
+export const MAX_LOG_RECORDS = 3000
+
 function normalizeError(error: any): Error {
   if (!error) return new Error('unknown error')
   if (error instanceof Error) return error
@@ -31,10 +34,9 @@ function normalizeError(error: any): Error {
 /**
  * Thin React-friendly port of the official `@koishijs/client` data layer.
  *
- * The wire protocol is unchanged:
- *   - client -> server: `{ id, type, args }`
- *   - server -> client: `{ type: 'data' | 'patch' | 'response', body }`
- * The backend therefore remains 100% stock Koishi.
+ * Besides the unchanged wire protocol this client exposes *per-service*
+ * subscriptions. Pages only re-render for the data they actually use, which is
+ * what keeps the console responsive while the logger streams patches.
  */
 export class ConsoleClient {
   readonly data: Record<string, any> = {}
@@ -51,18 +53,86 @@ export class ConsoleClient {
   private pingTimer?: ReturnType<typeof setTimeout>
   private closeTimer?: ReturnType<typeof setTimeout>
 
+  // Change notification channels ------------------------------------------------
+  private changeListeners = new Set<() => void>()
+  private keyListeners = new Map<string, Set<() => void>>()
+  private keyVersions: Record<string, number> = Object.create(null)
+  private statusListeners = new Set<() => void>()
+  private statusVersion = 0
+  private presenceListeners = new Set<() => void>()
+  private presenceVersion = 0
+  private hasPresence = false
+
   subscribe = (onChange: () => void) => {
     this.changeListeners.add(onChange)
-    return () => this.changeListeners.delete(onChange)
+    return () => {
+      this.changeListeners.delete(onChange)
+    }
   }
-
-  private changeListeners = new Set<() => void>()
 
   getSnapshot = (): ConsoleSnapshot => this.snapshot
 
-  private notify() {
+  subscribeKey(key: string, onChange: () => void) {
+    let set = this.keyListeners.get(key)
+    if (!set) this.keyListeners.set(key, (set = new Set()))
+    set.add(onChange)
+    return () => {
+      set!.delete(onChange)
+      if (!set!.size) this.keyListeners.delete(key)
+    }
+  }
+
+  getKeyVersion = (key: string): number => this.keyVersions[key] ?? 0
+
+  subscribeStatus(onChange: () => void) {
+    this.statusListeners.add(onChange)
+    return () => {
+      this.statusListeners.delete(onChange)
+    }
+  }
+
+  getStatusVersion = (): number => this.statusVersion
+
+  subscribePresence(onChange: () => void) {
+    this.presenceListeners.add(onChange)
+    return () => {
+      this.presenceListeners.delete(onChange)
+    }
+  }
+
+  getPresenceVersion = (): number => this.presenceVersion
+
+  hasCredentials() {
+    return this.status === 'connected' && Object.keys(this.data).length > 0
+  }
+
+  private notifyGlobal() {
     this.snapshot = { data: this.data, status: this.status, version: this.snapshot.version + 1 }
     for (const listener of this.changeListeners) listener()
+  }
+
+  private bumpKey(key: string) {
+    this.keyVersions[key] = (this.keyVersions[key] ?? 0) + 1
+    const set = this.keyListeners.get(key)
+    if (!set) return
+    for (const listener of set) listener()
+  }
+
+  private bumpStatus() {
+    this.statusVersion += 1
+    for (const listener of this.statusListeners) listener()
+  }
+
+  private bumpPresence() {
+    this.presenceVersion += 1
+    for (const listener of this.presenceListeners) listener()
+  }
+
+  private markDataPresence() {
+    if (this.hasPresence) return
+    if (!Object.keys(this.data).length) return
+    this.hasPresence = true
+    this.bumpPresence()
   }
 
   /** Register a listener for a server-pushed event type. */
@@ -104,10 +174,11 @@ export class ConsoleClient {
     })
   }
 
-  private setStatus(status: ConnectionStatus, error?: string) {
+  private setStatus(status: ConnectionStatus) {
+    if (this.status === status) return
     this.status = status
-    if (error !== undefined) this.lastError = error
-    this.notify()
+    this.bumpStatus()
+    this.notifyGlobal()
   }
 
   connect() {
@@ -173,11 +244,11 @@ export class ConsoleClient {
   private dispatch(payload: { type: string; body: any }) {
     const { type, body } = payload
     if (type === 'data') {
-      this.data[body.key] = body.value
-      this.notify()
+      this.writeKey(body.key, 'data', body.value)
+      this.notifyGlobal()
     } else if (type === 'patch') {
-      this.applyPatch(body.key, body.value)
-      this.notify()
+      this.writeKey(body.key, 'patch', body.value)
+      this.notifyGlobal()
     } else if (type === 'response') {
       const pending = this.hooks.get(body.id)
       if (!pending) return
@@ -197,10 +268,21 @@ export class ConsoleClient {
     }
   }
 
+  private writeKey(key: string, kind: 'data' | 'patch', value: any) {
+    if (kind === 'data') {
+      this.data[key] = key === 'logs' && Array.isArray(value) ? value.slice(-MAX_LOG_RECORDS) : value
+    } else {
+      this.applyPatch(key, value)
+    }
+    this.markDataPresence()
+    this.bumpKey(key)
+  }
+
   private applyPatch(key: string, value: any) {
     const current = this.data[key]
     if (Array.isArray(current) && Array.isArray(value)) {
-      this.data[key] = current.concat(value)
+      const next = current.concat(value)
+      this.data[key] = key === 'logs' ? next.slice(-MAX_LOG_RECORDS) : next
     } else if (Array.isArray(value)) {
       this.data[key] = value
     } else if (current && typeof current === 'object' && value && typeof value === 'object') {

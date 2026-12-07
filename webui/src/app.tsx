@@ -1,19 +1,39 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Spinner } from '@heroui/react'
 import { RefreshCw, WifiOff } from 'lucide-react'
 import { AppLayout } from './components/layout'
 import { useI18n } from './lib/i18n'
 import { useAuth } from './lib/auth'
-import { useConsole } from './lib/console'
+import { useHasData } from './lib/console'
 import { client } from './lib/protocol'
 import { cn } from './lib/utils'
 import DashboardPage from './pages/dashboard'
-import PluginsPage from './pages/plugins'
-import MarketPage from './pages/market'
-import LogsPage from './pages/logs'
-import SettingsPage from './pages/settings'
 import LoginPage from './pages/login'
+
+// Heavy pages are split into their own chunks: the first paint only pays for
+// the dashboard, and each page is fetched on first navigation.
+const PluginsPage = lazy(() => import('./pages/plugins'))
+const MarketPage = lazy(() => import('./pages/market'))
+const LogsPage = lazy(() => import('./pages/logs'))
+const SettingsPage = lazy(() => import('./pages/settings'))
+
+function PageLoading() {
+  return (
+    <div className="space-y-4">
+      <div className="h-8 w-52 animate-pulse rounded-xl bg-foreground/6" />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className="h-40 animate-pulse rounded-2xl border border-border bg-surface/60" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function LazyPage({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<PageLoading />}>{children}</Suspense>
+}
 
 function BrandMark({ className }: { className?: string }) {
   return <img src="./logo.png" alt="WhiteCat" className={className} />
@@ -86,9 +106,8 @@ function NotFoundPage() {
 }
 
 export default function App() {
-  const state = useConsole()
   const auth = useAuth()
-  const hasData = Object.keys(state.data).length > 0
+  const hasData = useHasData()
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -115,11 +134,11 @@ function AppRoutes() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route index element={<DashboardPage />} />
-        <Route path="plugins" element={<PluginsPage />} />
+        <Route path="plugins" element={<LazyPage><PluginsPage /></LazyPage>} />
         <Route path="plugins/*" element={<LegacyPluginRedirect />} />
-        <Route path="market" element={<MarketPage />} />
-        <Route path="logs" element={<LogsPage />} />
-        <Route path="settings" element={<SettingsPage />} />
+        <Route path="market" element={<LazyPage><MarketPage /></LazyPage>} />
+        <Route path="logs" element={<LazyPage><LogsPage /></LazyPage>} />
+        <Route path="settings" element={<LazyPage><SettingsPage /></LazyPage>} />
         <Route path="login" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

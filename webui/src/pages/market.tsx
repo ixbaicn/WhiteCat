@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Button,
@@ -265,12 +265,12 @@ interface MarketCardProps {
   index: number
   busy: boolean
   actionsDisabled: boolean
-  onDetails(): void
-  onInstall(): void
-  onRemove(): void
+  onDetails(entry: MarketEntry): void
+  onInstall(entry: MarketEntry): void
+  onRemove(entry: MarketEntry): void
 }
 
-function MarketCard({ entry, index, busy, actionsDisabled, onDetails, onInstall, onRemove }: MarketCardProps) {
+const MarketCard = memo(function MarketCard({ entry, index, busy, actionsDisabled, onDetails, onInstall, onRemove }: MarketCardProps) {
   const { t, locale } = useI18n()
   const object = entry.object
   const iconPackage: PackageData = {
@@ -284,9 +284,9 @@ function MarketCard({ entry, index, busy, actionsDisabled, onDetails, onInstall,
 
   return (
     <Card
-      onClick={onDetails}
+      onClick={() => onDetails(entry)}
       className={cn(
-        'wc-rise group h-full cursor-pointer gap-0 overflow-hidden rounded-2xl border border-border bg-surface p-0 shadow-none transition-all duration-200',
+        'wc-cv wc-rise group h-full cursor-pointer gap-0 overflow-hidden rounded-2xl border border-border bg-surface p-0 shadow-none transition-all duration-200',
         'hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/30',
         busy && 'pointer-events-none opacity-60',
       )}
@@ -359,13 +359,13 @@ function MarketCard({ entry, index, busy, actionsDisabled, onDetails, onInstall,
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1" onClick={(event) => event.stopPropagation()}>
-          <Button size="sm" variant="ghost" onPress={onDetails} aria-label={t('common.details')}>
+          <Button size="sm" variant="ghost" onPress={() => onDetails(entry)} aria-label={t('common.details')}>
             <ArrowUpRight size={13} />
             {t('common.details')}
           </Button>
           {entry.installed ? (
             entry.outdated ? (
-              <Button size="sm" onPress={onInstall} isDisabled={busy || actionsDisabled}>
+              <Button size="sm" onPress={() => onInstall(entry)} isDisabled={busy || actionsDisabled}>
                 <Download size={13} />
                 {t('market.update')}
               </Button>
@@ -376,7 +376,7 @@ function MarketCard({ entry, index, busy, actionsDisabled, onDetails, onInstall,
               </Button>
             )
           ) : (
-            <Button size="sm" onPress={onInstall} isDisabled={busy || actionsDisabled}>
+            <Button size="sm" onPress={() => onInstall(entry)} isDisabled={busy || actionsDisabled}>
               <PackagePlus size={13} />
               {t('market.install')}
             </Button>
@@ -389,7 +389,7 @@ function MarketCard({ entry, index, busy, actionsDisabled, onDetails, onInstall,
                 variant="ghost"
                 aria-label={t('market.remove')}
                 isDisabled={busy || actionsDisabled}
-                onPress={onRemove}
+                onPress={() => onRemove(entry)}
               >
                 <Trash2 size={14} />
               </Button>
@@ -400,7 +400,7 @@ function MarketCard({ entry, index, busy, actionsDisabled, onDetails, onInstall,
       </Card.Footer>
     </Card>
   )
-}
+})
 
 /* -------------------------------------------------------------------------- */
 /* Market toolbar                                                             */
@@ -1552,6 +1552,17 @@ export default function MarketPage() {
 
   /* --------------------------------- render --------------------------------- */
 
+  const liveHandlers = useRef<Record<string, any>>({})
+  liveHandlers.current = { openDetails, askInstall, askRemove }
+  const cardHandlers = useMemo(
+    () => ({
+      details: (entry: MarketEntry) => liveHandlers.current.openDetails(entry.name),
+      install: (entry: MarketEntry) => liveHandlers.current.askInstall(entry),
+      remove: (entry: MarketEntry) => liveHandlers.current.askRemove(entry.name, entry.current, entry.latest),
+    }),
+    [],
+  )
+
   const filtersActive = !!query.trim() || category !== 'all' || installedOnly
   const loadMoreLabel =
     locale === 'zh-CN'
@@ -1680,9 +1691,9 @@ export default function MarketPage() {
                   index={index}
                   busy={busy}
                   actionsDisabled={!connected}
-                  onDetails={() => openDetails(entry.name)}
-                  onInstall={() => askInstall(entry)}
-                  onRemove={() => askRemove(entry.name, entry.current, entry.latest)}
+                  onDetails={cardHandlers.details}
+                  onInstall={cardHandlers.install}
+                  onRemove={cardHandlers.remove}
                 />
               ))}
             </div>

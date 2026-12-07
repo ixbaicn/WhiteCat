@@ -384,3 +384,34 @@ body {
 [data-slot="chip"] {
   border-radius: calc(var(--radius) * 0.5);
 }
+
+/* ---------------------------------------------------------------------------
+ * Rendering-cost helpers
+ * ------------------------------------------------------------------------- */
+
+/* Offscreen cards are skipped during layout/paint; intrinsic sizes prevent
+ * scrollbar jumps. Use on long card grids (plugins / market). */
+.wc-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
+}
+
+/* Offscreen log rows: fixed-height intrinsic size keeps scrolling smooth. */
+.wc-cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: 30px;
+}
+
+/* Sidebar / header surface uses a cheaper backdrop on mobile (small screens
+ * cannot afford a full-page blur while scrolling). */
+@media (max-width: 767px) {
+  .backdrop-blur-xl {
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-rise {
+    animation: none !important;
+  }
+}

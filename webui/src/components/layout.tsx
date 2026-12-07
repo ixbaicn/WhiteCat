@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Avatar, Button, Dropdown, Input, Label, Modal } from '@heroui/react'
 import {
   Blocks,
+  ChevronLeft,
+  ChevronRight,
   Command,
   CornerDownLeft,
   Languages,
   LayoutDashboard,
   LogOut,
+  Menu,
   Moon,
   Monitor,
   ScrollText,
@@ -17,13 +20,12 @@ import {
   SunMedium,
   UserRound,
   Wand2,
-  Wifi,
-  WifiOff,
+  X,
 } from 'lucide-react'
 import { useI18n, type MessageKey } from '../lib/i18n'
 import { useTheme, type ThemeMode } from '../lib/theme'
 import { useAuth } from '../lib/auth'
-import { useConsole, useService } from '../lib/console'
+import { useConnection, useService } from '../lib/console'
 import { client } from '../lib/protocol'
 import { processPlugins } from '../lib/plugin'
 import type { PackageData } from '../lib/types'
@@ -40,44 +42,58 @@ interface NavItem {
   to: string
   label: MessageKey
   icon: typeof LayoutDashboard
-  match: (pathname: string) => boolean
+  end?: boolean
+  badge?: number
 }
 
-const NAV: NavItem[] = [
-  { to: '/', label: 'nav.dashboard', icon: LayoutDashboard, match: (path) => path === '/' },
-  { to: '/plugins', label: 'nav.plugins', icon: Blocks, match: (path) => path.startsWith('/plugins') },
-  { to: '/market', label: 'nav.market', icon: Store, match: (path) => path.startsWith('/market') },
-  { to: '/logs', label: 'nav.logs', icon: ScrollText, match: (path) => path.startsWith('/logs') },
-  { to: '/settings', label: 'nav.settings', icon: Settings, match: (path) => path.startsWith('/settings') },
+const NAV_SECTIONS: Array<{ key: MessageKey; items: NavItem[] }> = [
+  {
+    key: 'nav.section.overview',
+    items: [{ to: '/', label: 'nav.dashboard', icon: LayoutDashboard, end: true }],
+  },
+  {
+    key: 'nav.section.manage',
+    items: [
+      { to: '/plugins', label: 'nav.plugins', icon: Blocks },
+      { to: '/market', label: 'nav.market', icon: Store },
+      { to: '/logs', label: 'nav.logs', icon: ScrollText },
+    ],
+  },
+  {
+    key: 'nav.section.system',
+    items: [{ to: '/settings', label: 'nav.settings', icon: Settings }],
+  },
 ]
 
-function ConnectionPill({ compact = false }: { compact?: boolean }) {
+function usePageTitle(): MessageKey {
+  const location = useLocation()
+  if (location.pathname === '/') return 'nav.dashboard'
+  if (location.pathname.startsWith('/plugins')) return 'nav.plugins'
+  if (location.pathname.startsWith('/market')) return 'nav.market'
+  if (location.pathname.startsWith('/logs')) return 'nav.logs'
+  if (location.pathname.startsWith('/settings')) return 'nav.settings'
+  return 'nav.dashboard'
+}
+
+function ConnectionDot({ withLabel = false }: { withLabel?: boolean }) {
   const { t } = useI18n()
-  const state = useConsole()
-  const status = state.status
-  const connected = status === 'connected'
-  const label = connected
-    ? t('connection.connected')
-    : status === 'reconnecting'
-      ? t('connection.reconnecting')
-      : status === 'connecting'
-        ? t('connection.connecting')
-        : t('connection.closed')
+  const connection = useConnection()
+  const connected = connection.status === 'connected'
   return (
     <div
-      title={client.lastError || label}
+      title={connection.lastError || t(connected ? 'connection.connected' : 'connection.closed')}
       className={cn(
-        'flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium',
-        connected
-          ? 'border-emerald-500/25 bg-emerald-500/8 text-emerald-600 dark:text-emerald-400'
-          : status === 'closed'
-            ? 'border-rose-500/25 bg-rose-500/8 text-rose-500'
-            : 'border-amber-500/25 bg-amber-500/8 text-amber-600 dark:text-amber-400',
-        compact && 'px-2',
+        'flex items-center gap-1.5 text-[11px] font-medium',
+        connected ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500',
       )}
     >
-      {connected ? <Wifi size={12} /> : <WifiOff size={12} />}
-      <span className={cn(compact && 'hidden sm:inline')}>{label}</span>
+      <span className="relative flex size-2">
+        <span className={cn('inline-flex size-2 rounded-full', connected ? 'bg-emerald-500' : 'bg-rose-500')} />
+        {connected ? <span className="absolute inline-flex size-2 animate-ping rounded-full bg-emerald-500 opacity-50" /> : null}
+      </span>
+      {withLabel ? (
+        <span className="truncate">{connected ? t('connection.connected') : t('connection.reconnecting')}</span>
+      ) : null}
     </div>
   )
 }
@@ -181,7 +197,7 @@ interface PaletteEntry {
   run(): void
 }
 
-function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
+function CommandPalette({ onClose }: { onClose(): void }) {
   const { t, localize } = useI18n()
   const config = useService('config')
   const packages = useService<Record<string, PackageData>>('packages') ?? {}
@@ -193,21 +209,27 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange(op
   const listRef = useRef<HTMLDivElement>(null)
   const plugins = useMemo(() => processPlugins(config), [config])
 
+  const go = useCallback(
+    (to: string) => {
+      onClose()
+      navigate(to)
+    },
+    [navigate, onClose],
+  )
+
   const entries = useMemo<PaletteEntry[]>(() => {
     const list: PaletteEntry[] = []
-    const go = (to: string) => {
-      onOpenChange(false)
-      navigate(to)
-    }
-    for (const item of NAV) {
-      list.push({
-        id: `nav:${item.to}`,
-        section: t('palette.section.pages'),
-        label: t(item.label),
-        hint: item.to,
-        icon: <item.icon size={15} />,
-        run: () => go(item.to),
-      })
+    for (const section of NAV_SECTIONS) {
+      for (const item of section.items) {
+        list.push({
+          id: `nav:${item.to}`,
+          section: t('palette.section.pages'),
+          label: t(item.label),
+          hint: item.to,
+          icon: <item.icon size={15} />,
+          run: () => go(item.to),
+        })
+      }
     }
     list.push(
       {
@@ -224,7 +246,7 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange(op
         label: t('common.refresh') + ' · ' + t('nav.market'),
         icon: <Store size={15} />,
         run: () => {
-          onOpenChange(false)
+          onClose()
           client.send('market/refresh').then(() => notify.success(t('common.refresh'))).catch((error) => notify.error(t('common.refresh'), error))
         },
       },
@@ -235,7 +257,7 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange(op
         icon: <SunMedium size={15} />,
         run: () => {
           setMode(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
-          onOpenChange(false)
+          onClose()
         },
       },
       {
@@ -253,14 +275,12 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange(op
         label: t('auth.logout'),
         icon: <LogOut size={15} />,
         run: () => {
-          onOpenChange(false)
+          onClose()
           void logout()
         },
       })
     }
-
-    const recents = readRecentPlugins()
-    for (const recent of recents.slice(0, 4)) {
+    for (const recent of readRecentPlugins().slice(0, 4)) {
       list.push({
         id: `recent:${recent.path}`,
         section: t('palette.section.recent'),
@@ -270,7 +290,6 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange(op
         run: () => go(`/plugins?plugin=${encodeURIComponent(recent.path)}`),
       })
     }
-
     for (const node of plugins.data) {
       const fullName = Object.keys(packages).find((name) => name.endsWith(`plugin-${node.name}`))
       const pkg = fullName ? packages[fullName] : undefined
@@ -284,7 +303,7 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange(op
       })
     }
     return list
-  }, [config, packages, localize, onOpenChange, plugins, setMode, t, user, logout, navigate])
+  }, [go, localize, onClose, packages, plugins, setMode, t, user, logout])
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()
@@ -303,22 +322,13 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange(op
   }, [filtered])
 
   const flat = useMemo(() => groups.flatMap((group) => group.items), [groups])
-
-  useEffect(() => {
-    if (!open) return
-    setQuery('')
-    setActive(0)
-  }, [open])
-
   useEffect(() => setActive(0), [query])
-
   useEffect(() => {
-    const node = listRef.current?.querySelector('[data-active="true"]')
-    node?.scrollIntoView({ block: 'nearest' })
-  }, [active, open])
+    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [active])
 
   return (
-    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange}>
+    <Modal.Backdrop isOpen onOpenChange={(open) => !open && onClose()}>
       <Modal.Container>
         <Modal.Dialog className="sm:max-w-[640px]">
           <div className="flex items-center gap-2 border-b border-border px-4">
@@ -390,47 +400,117 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange(op
   )
 }
 
-function MobileBottomNav() {
+function SidebarContent({
+  collapsed,
+  onToggle,
+  onNavigate,
+}: {
+  collapsed: boolean
+  onToggle?(): void
+  onNavigate?(): void
+}) {
   const { t } = useI18n()
-  const location = useLocation()
-  const navigate = useNavigate()
+  const envinfo = useService<{ koishi?: Record<string, string> }>('envinfo')
+  const version = envinfo?.koishi?.Console
+
   return (
-    <nav className="wc-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur-xl lg:hidden">
-      <div className="flex items-stretch justify-around px-2 py-1.5">
-        {NAV.map((item) => {
-          const Icon = item.icon
-          const active = item.match(location.pathname)
-          return (
-            <button
-              key={item.to}
-              type="button"
-              onClick={() => navigate(item.to)}
-              className={cn(
-                'flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[10px] font-medium transition-colors',
-                active ? 'text-accent' : 'text-muted',
-              )}
-            >
-              <span className={cn('flex size-8 items-center justify-center rounded-xl', active && 'bg-accent/10')}>
-                <Icon size={18} strokeWidth={active ? 2.1 : 1.9} />
-              </span>
-              {t(item.label)}
-            </button>
-          )
-        })}
+    <div className="flex h-full min-h-0 flex-col">
+      <div className={cn('flex h-16 shrink-0 items-center gap-2.5 border-b border-border px-4', collapsed && 'justify-center px-2')}>
+        <BrandMark className="size-9 shrink-0" />
+        {!collapsed ? (
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold tracking-tight text-foreground">WhiteCat</div>
+            <div className="truncate text-[10px] text-muted">CONSOLE</div>
+          </div>
+        ) : null}
+        {!collapsed && onToggle ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            title={t('nav.collapse')}
+            className="hidden size-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-foreground/6 hover:text-foreground md:flex"
+          >
+            <ChevronLeft size={16} />
+          </button>
+        ) : null}
       </div>
-    </nav>
+
+      <nav className="wc-scroll min-h-0 flex-1 overflow-y-auto px-2 py-4">
+        {NAV_SECTIONS.map(({ key, items }) => (
+          <div key={key} className="mb-5">
+            {!collapsed ? (
+              <div className="mb-1.5 px-3 text-[10px] font-semibold tracking-[0.12em] text-muted uppercase">{t(key)}</div>
+            ) : (
+              <div className="mx-auto mb-2 h-px w-8 bg-border" />
+            )}
+            <div className="space-y-0.5">
+              {items.map((item) => {
+                const Icon = item.icon
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    onClick={onNavigate}
+                    title={collapsed ? t(item.label) : undefined}
+                    className={({ isActive }) =>
+                      cn(
+                        'group relative flex items-center gap-3 rounded-xl py-2 text-sm font-medium transition-colors',
+                        collapsed ? 'justify-center px-0' : 'px-3',
+                        isActive ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-foreground/5 hover:text-foreground',
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <Icon size={18} strokeWidth={isActive ? 2.1 : 1.9} className="shrink-0" />
+                        {!collapsed ? <span className="truncate">{t(item.label)}</span> : null}
+                      </>
+                    )}
+                  </NavLink>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      <div className={cn('shrink-0 border-t border-border p-2.5', collapsed && 'px-1.5')}>
+        <div className={cn('flex items-center gap-2 rounded-xl border border-border bg-surface-secondary/70 px-2.5 py-2', collapsed && 'justify-center px-1.5')}>
+          <ConnectionDot withLabel={!collapsed} />
+        </div>
+        {!collapsed ? (
+          <div className="mt-2 px-1 text-[10px] text-muted/70">{version ? `Koishi Console ${version}` : 'React + HeroUI'}</div>
+        ) : null}
+        {collapsed && onToggle ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            title={t('nav.expand')}
+            className="mx-auto mt-2 hidden size-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-foreground/6 hover:text-foreground md:flex"
+          >
+            <ChevronRight size={16} />
+          </button>
+        ) : null}
+      </div>
+    </div>
   )
 }
 
-function ShortcutFooter() {
+function MobileSidebar({ open, onClose }: { open: boolean; onClose(): void }) {
+  const { t } = useI18n()
+  if (!open) return null
   return (
-    <div className="hidden items-center gap-3 text-[10px] text-muted/70 lg:flex">
-      <span className="flex items-center gap-1">
-        <kbd className="rounded border border-border px-1 py-0.5">⌘</kbd>K 搜索
-      </span>
-      <span className="flex items-center gap-1">
-        <kbd className="rounded border border-border px-1 py-0.5">Esc</kbd> 关闭
-      </span>
+    <div className="fixed inset-0 z-50 md:hidden">
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={onClose} />
+      <aside className="absolute inset-y-0 left-0 w-[272px] border-r border-border bg-surface shadow-2xl">
+        <div className="absolute end-2 top-2 z-10">
+          <Button isIconOnly size="sm" variant="ghost" aria-label={t('common.close')} onPress={onClose}>
+            <X size={18} />
+          </Button>
+        </div>
+        <SidebarContent collapsed={false} onNavigate={onClose} />
+      </aside>
     </div>
   )
 }
@@ -438,8 +518,29 @@ function ShortcutFooter() {
 export function AppLayout() {
   const { t } = useI18n()
   const location = useLocation()
-  const navigate = useNavigate()
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('wc-sidebar') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [mobileOpen, setMobileOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const titleKey = usePageTitle()
+  const toggle = useCallback(() => setCollapsed((value) => !value), [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('wc-sidebar', collapsed ? '1' : '0')
+    } catch {}
+  }, [collapsed])
+
+  useEffect(() => {
+    setMobileOpen(false)
+    setPaletteOpen(false)
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+  }, [location.pathname])
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -452,80 +553,66 @@ export function AppLayout() {
     return () => window.removeEventListener('keydown', listener)
   }, [])
 
-  useEffect(() => {
-    setPaletteOpen(false)
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
-  }, [location.pathname])
-
-  const activeItem = NAV.find((item) => item.match(location.pathname)) ?? NAV[0]
-
   return (
     <div className="wc-canvas min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/75 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-[1480px] items-center gap-3 px-4 md:px-6">
-          <button type="button" onClick={() => (window.location.hash = '#/')} className="flex shrink-0 items-center gap-2.5">
-            <BrandMark className="size-8" />
-            <span className="hidden text-sm font-semibold tracking-tight text-foreground sm:block">
-              WhiteCat
-              <span className="ml-1.5 text-[10px] font-medium text-muted">CONSOLE</span>
-            </span>
+      <aside
+        className={cn(
+          'fixed inset-y-0 start-0 z-40 hidden border-e border-border bg-surface/90 backdrop-blur-xl transition-[width] duration-200 md:block',
+          collapsed ? 'w-[76px]' : 'w-[248px]',
+        )}
+      >
+        <SidebarContent collapsed={collapsed} onToggle={toggle} />
+      </aside>
+
+      <MobileSidebar open={mobileOpen} onClose={() => setMobileOpen(false)} />
+
+      <div className={cn('flex min-h-screen flex-col transition-[padding] duration-200', collapsed ? 'md:ps-[76px]' : 'md:ps-[248px]')}>
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/80 px-3 backdrop-blur-xl md:h-16 md:px-6">
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            className="md:hidden"
+            aria-label={t('nav.expand')}
+            onPress={() => setMobileOpen(true)}
+          >
+            <Menu size={19} />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold text-foreground">{t(titleKey)}</div>
+            <div className="hidden text-[10px] text-muted sm:block">WhiteCat Console</div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="flex h-9 items-center gap-2 rounded-xl border border-border bg-surface/70 px-2.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-foreground"
+          >
+            <Search size={14} />
+            <span className="hidden sm:inline">{t('nav.search')}</span>
+            <kbd className="hidden items-center gap-0.5 rounded-md border border-border bg-background-secondary px-1.5 py-0.5 text-[10px] md:flex">
+              <Command size={9} />K
+            </kbd>
           </button>
 
-          <nav className="mx-auto hidden items-center gap-1 rounded-2xl border border-border bg-surface/70 p-1 shadow-sm lg:flex">
-            {NAV.map((item) => {
-              const Icon = item.icon
-              const active = item.match(location.pathname)
-              return (
-                <button
-                  key={item.to}
-                  type="button"
-                  data-active={active}
-                  onClick={() => navigate(item.to)}
-                  className="wc-nav-item"
-                >
-                  <Icon size={15} strokeWidth={active ? 2.1 : 1.9} />
-                  {t(item.label)}
-                </button>
-              )
-            })}
-          </nav>
-
-          <div className="ms-auto flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              className="flex h-9 items-center gap-2 rounded-xl border border-border bg-surface/70 px-3 text-xs text-muted transition-colors hover:border-accent/40 hover:text-foreground"
-            >
-              <Search size={14} />
-              <span className="hidden sm:inline">{t('nav.search')}</span>
-              <kbd className="hidden items-center gap-0.5 rounded-md border border-border bg-background-secondary px-1.5 py-0.5 text-[10px] md:flex">
-                <Command size={9} />K
-              </kbd>
-            </button>
-            <ConnectionPill compact />
-            <div className="hidden items-center gap-1.5 sm:flex">
-              <ThemeMenu />
-              <LocaleMenu />
-            </div>
-            <UserMenu />
+          <div className="hidden sm:block">
+            <ConnectionDot />
           </div>
-        </div>
-        <div className="mx-auto hidden w-full max-w-[1480px] items-center justify-between px-6 pb-2 lg:flex">
-          <div className="text-[11px] text-muted">
-            {t('app.subtitle')} · {t(activeItem.label)}
+          <ThemeMenu />
+          <div className="hidden sm:block">
+            <LocaleMenu />
           </div>
-          <ShortcutFooter />
-        </div>
-      </header>
+          <UserMenu />
+        </header>
 
-      <main className="relative z-10 mx-auto w-full max-w-[1480px] px-4 pb-24 pt-5 md:px-6 md:pb-12 md:pt-7">
-        <div key={location.pathname} className="wc-rise">
-          <Outlet />
-        </div>
-      </main>
+        <main className="mx-auto w-full min-w-0 max-w-[1500px] flex-1 px-3 py-4 pb-8 md:px-6 md:py-6">
+          <div key={location.pathname} className="wc-rise">
+            <Outlet />
+          </div>
+        </main>
+      </div>
 
-      <MobileBottomNav />
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      {paletteOpen ? <CommandPalette onClose={() => setPaletteOpen(false)} /> : null}
     </div>
   )
 }

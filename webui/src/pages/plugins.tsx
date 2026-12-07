@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, Checkbox, Dropdown, Input, Label, Modal, Switch } from '@heroui/react'
 import {
@@ -53,17 +53,17 @@ interface CardProps {
   selected: boolean
   busy: boolean
   dragging: boolean
-  onOpen(): void
-  onToggle(enabled: boolean): void
-  onSelect(): void
-  onDragStart(event: React.DragEvent): void
+  onOpen(node: PluginTreeNode): void
+  onToggle(enabled: boolean, node: PluginTreeNode): void
+  onSelect(node: PluginTreeNode): void
+  onDragStart(event: React.DragEvent, node: PluginTreeNode): void
   onDragEnd(): void
-  onRename(): void
-  onClone(): void
-  onRemove(): void
+  onRename(node: PluginTreeNode): void
+  onClone(node: PluginTreeNode): void
+  onRemove(node: PluginTreeNode): void
 }
 
-function PluginCard({
+const PluginCard = memo(function PluginCard({
   node,
   pkg,
   health,
@@ -83,24 +83,27 @@ function PluginCard({
 }: CardProps) {
   const { t, localize } = useI18n()
   const description = localize(pkg?.manifest?.description) || localize(pkg?.package?.description)
-  const envInfo = getEnvInfo(node, pkg?.package?.name ? { [pkg.package.name]: pkg } : {}, services)
+  const envInfo = useMemo(
+    () => getEnvInfo(node, pkg?.package?.name ? { [pkg.package.name]: pkg } : {}, services),
+    [node, pkg, services],
+  )
 
   return (
     <article
       draggable={!busy}
-      onDragStart={onDragStart}
+      onDragStart={(event) => onDragStart(event, node)}
       onDragEnd={onDragEnd}
-      onClick={onOpen}
+      onClick={() => onOpen(node)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
-          onOpen()
+          onOpen(node)
         }
       }}
       role="button"
       tabIndex={0}
       className={cn(
-        'group relative flex cursor-pointer flex-col gap-3 rounded-2xl border bg-surface p-4 text-left shadow-sm transition-all duration-200',
+        'wc-cv group relative flex cursor-pointer flex-col gap-3 rounded-2xl border bg-surface p-4 text-left shadow-sm transition-all duration-200',
         'hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/25',
         node.disabled ? 'border-dashed border-border opacity-90' : 'border-border',
         health === 'failed' && 'border-rose-500/40',
@@ -115,7 +118,7 @@ function PluginCard({
             className="absolute start-3 top-3 z-10"
             onClick={(event) => {
               event.stopPropagation()
-              onSelect()
+              onSelect(node)
             }}
           >
             <Checkbox isSelected={selected} aria-label={node.label || node.name}>
@@ -136,7 +139,7 @@ function PluginCard({
               type="button"
               onClick={(event) => {
                 event.stopPropagation()
-                onOpen()
+                onOpen(node)
               }}
               className="truncate text-sm font-semibold text-foreground hover:text-accent"
             >
@@ -162,7 +165,7 @@ function PluginCard({
             size="md"
             isSelected={!node.disabled}
             isDisabled={busy || hasCoreDeps(node)}
-            onChange={(enabled) => void onToggle(enabled)}
+            onChange={(enabled) => void onToggle(enabled, node)}
             aria-label={node.disabled ? t('plugins.enable') : t('plugins.disable')}
           >
             <Switch.Content>
@@ -178,10 +181,10 @@ function PluginCard({
             <Dropdown.Popover>
               <Dropdown.Menu
                 onAction={(key) => {
-                  if (key === 'open') onOpen()
-                  if (key === 'rename') onRename()
-                  if (key === 'clone') onClone()
-                  if (key === 'remove') onRemove()
+                  if (key === 'open') onOpen(node)
+                  if (key === 'rename') onRename(node)
+                  if (key === 'clone') onClone(node)
+                  if (key === 'remove') onRemove(node)
                 }}
               >
                 <Dropdown.Item id="open" textValue={t('plugins.openInspector')}>
@@ -231,7 +234,7 @@ function PluginCard({
       ) : null}
     </article>
   )
-}
+})
 
 interface GroupLaneProps {
   node: PluginTreeNode
@@ -478,6 +481,7 @@ export default function PluginsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [keyword, setKeyword] = useState('')
+  const deferredKeyword = useDeferredValue(keyword)
   const [filter, setFilter] = useState<Filter>('all')
   const [sort, setSort] = useState<SortKey>('default')
   const [selectionMode, setSelectionMode] = useState(false)
@@ -550,20 +554,20 @@ export default function PluginsPage() {
     return { total: plugins.data.filter((node) => !node.group).length, active, disabled, failing }
   }, [plugins, packagesMap])
 
-  const filterNode = (node: PluginTreeNode): boolean => {
+  const filterNode = useCallback((node: PluginTreeNode): boolean => {
     const health = getStatus(node, packagesMap)
     if (filter === 'enabled' && node.disabled) return false
     if (filter === 'disabled' && !node.disabled) return false
     if (filter === 'problem' && health !== 'failed' && !packagesMap[getFullName(node, packagesMap) ?? '']?.runtime?.failed) return false
-    if (!keyword.trim()) return true
+    if (!deferredKeyword.trim()) return true
     const fullName = getFullName(node, packagesMap)
     const pkg = fullName ? packagesMap[fullName] : undefined
     const haystack = [node.name, node.label, node.path, fullName, localize(pkg?.manifest?.description), localize(pkg?.package?.description)]
       .filter(Boolean)
       .join(' ')
       .toLowerCase()
-    return haystack.includes(keyword.trim().toLowerCase())
-  }
+    return haystack.includes(deferredKeyword.trim().toLowerCase())
+  }, [deferredKeyword, filter, localize, packagesMap])
 
   const sortNodes = (nodes: PluginTreeNode[]): PluginTreeNode[] => {
     if (sort === 'default') return nodes
@@ -573,6 +577,27 @@ export default function PluginsPage() {
       return order[getStatus(a, packagesMap)] - order[getStatus(b, packagesMap)]
     })
   }
+
+  const live = useRef<Record<string, any>>({})
+  live.current = { openInspector, toggleSelected, toggle, startDrag, endDrag, askRename, clone, askRemove, selectionMode }
+
+  const cardHandlers = useMemo(
+    () => ({
+      open: (node: PluginTreeNode) => {
+        const current = live.current
+        if (current.selectionMode) current.toggleSelected(node.path)
+        else current.openInspector(node.path)
+      },
+      toggle: (enabled: boolean, node: PluginTreeNode) => void live.current.toggle(node, enabled),
+      select: (node: PluginTreeNode) => live.current.toggleSelected(node.path),
+      dragStart: (event: React.DragEvent, node: PluginTreeNode) => live.current.startDrag(event, node),
+      dragEnd: () => live.current.endDrag(),
+      rename: (node: PluginTreeNode) => live.current.askRename(node),
+      clone: (node: PluginTreeNode) => void live.current.clone(node),
+      remove: (node: PluginTreeNode) => live.current.askRemove(node),
+    }),
+    [],
+  )
 
   async function toggle(node: PluginTreeNode, enabled: boolean) {
     setBusy(node.path)
@@ -736,14 +761,14 @@ export default function PluginsPage() {
         selected={selected.has(node.path)}
         busy={busy === node.path || busy === 'bulk'}
         dragging={dragging?.path === node.path}
-        onOpen={() => (selectionMode ? toggleSelected(node.path) : openInspector(node.path))}
-        onToggle={(enabled) => void toggle(node, enabled)}
-        onSelect={() => toggleSelected(node.path)}
-        onDragStart={(event) => startDrag(event, node)}
-        onDragEnd={endDrag}
-        onRename={() => askRename(node)}
-        onClone={() => void clone(node)}
-        onRemove={() => askRemove(node)}
+        onOpen={cardHandlers.open}
+        onToggle={cardHandlers.toggle}
+        onSelect={cardHandlers.select}
+        onDragStart={cardHandlers.dragStart}
+        onDragEnd={cardHandlers.dragEnd}
+        onRename={cardHandlers.rename}
+        onClone={cardHandlers.clone}
+        onRemove={cardHandlers.remove}
       />
     )
   }

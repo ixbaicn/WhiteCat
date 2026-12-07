@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Chip, SearchField, Switch } from '@heroui/react'
 import {
@@ -24,7 +24,7 @@ import {
   Section,
 } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { useConnected, useConnection, useConsole, useService } from '../lib/console'
+import { useConnection, useHasData, useService } from '../lib/console'
 import { useI18n, type MessageKey } from '../lib/i18n'
 import { notify } from '../lib/notify'
 import type { LogRecord } from '../lib/types'
@@ -33,8 +33,10 @@ import { cn, copyText, formatClock, formatNumber, formatTime, stripAnsi } from '
 type LevelKind = LogRecord['type']
 type LevelKey = 'all' | LevelKind
 
-/** Only the newest N filtered records are mounted; the store itself is untouched. */
-const RENDER_LIMIT = 2000
+/** Newest filtered records that are actually mounted by default. */
+const RENDER_LIMIT = 700
+/** Extra records mounted per "load earlier" click. */
+const LOAD_EARLIER_STEP = 500
 
 const LEVEL_ORDER: LevelKind[] = ['success', 'info', 'warn', 'error', 'debug']
 
@@ -96,66 +98,112 @@ function pathsOf(record: LogRecord): string[] {
   return []
 }
 
-function searchableOf(record: LogRecord): string {
-  return `${record.name}\n${stripAnsi(record.content)}\n${pathsOf(record).join(' ')}`.toLowerCase()
+interface PreparedLog {
+  level: LevelKind
+  paths: string[]
+  /** ANSI-stripped content, the text rendered inside the row. */
+  content: string
+  /** Lower-cased `name + content + paths`, the haystack for free-text search. */
+  searchable: string
+  clock: string
+  fullTime: string
 }
 
-function levelOf(record: LogRecord): LevelKind {
-  return LEVEL_STYLE[record.type] ? record.type : 'info'
+/**
+ * Derivation cache keyed by the record object. Patches append the same record
+ * instances, so ANSI stripping / locale formatting happen once per record
+ * instead of on every patch for the whole (up to 3000 entries) store.
+ */
+const preparedLogs = new WeakMap<LogRecord, PreparedLog>()
+
+function prepareLog(record: LogRecord): PreparedLog {
+  const cached = preparedLogs.get(record)
+  if (cached) return cached
+  const content = stripAnsi(record.content)
+  const paths = pathsOf(record)
+  const prepared: PreparedLog = {
+    level: LEVEL_STYLE[record.type] ? record.type : 'info',
+    paths,
+    content,
+    searchable: `${record.name}\n${content}\n${paths.join(' ')}`.toLowerCase(),
+    clock: formatClock(record.timestamp),
+    fullTime: formatTime(record.timestamp),
+  }
+  preparedLogs.set(record, prepared)
+  return prepared
+}
+
+/** Stable React keys even when the mounted window shifts ("load earlier"). */
+const rowKeys = new WeakMap<LogRecord, number>()
+let nextRowKey = 0
+
+function rowKey(record: LogRecord): number {
+  let key = rowKeys.get(record)
+  if (key === undefined) {
+    key = ++nextRowKey
+    rowKeys.set(record, key)
+  }
+  return key
 }
 
 interface LogRowProps {
   record: LogRecord
   onCopy: (record: LogRecord) => void
+  copyLabel: string
+  copyTitle: string
 }
 
-const LogRow = memo(function LogRow({ record, onCopy }: LogRowProps) {
-  const { t } = useI18n()
-  const meta = LEVEL_STYLE[levelOf(record)]
-  const paths = pathsOf(record)
+/**
+ * One log line. `memo` keeps every existing row untouched when a patch only
+ * appends a record; the heavy string work is cached in `prepareLog`.
+ */
+const LogRow = memo(function LogRow({ record, onCopy, copyLabel, copyTitle }: LogRowProps) {
+  const prepared = prepareLog(record)
+  const style = LEVEL_STYLE[prepared.level]
+  const handleCopy = useCallback(() => onCopy(record), [onCopy, record])
   return (
     <div
       className={cn(
-        'group flex items-start gap-2 border-b border-l-2 border-border/40 py-1.5 pr-2 pl-2.5 transition-colors last:border-b-0 sm:gap-2.5 sm:pr-3 sm:pl-3',
-        meta.row,
+        'wc-cv-row group flex items-start gap-2 border-b border-l-2 border-border/40 py-1.5 pr-2 pl-2.5 transition-colors last:border-b-0 sm:gap-2.5 sm:pr-3 sm:pl-3',
+        style.row,
       )}
     >
-      <span className={cn('mt-[7px] size-1.5 shrink-0 rounded-full', meta.dot)} aria-hidden />
+      <span className={cn('mt-[7px] size-1.5 shrink-0 rounded-full', style.dot)} aria-hidden />
       <span
         className="wc-mono mt-0.5 w-[58px] shrink-0 text-[10px] tabular-nums text-muted sm:w-[66px] sm:text-[11px]"
-        title={formatTime(record.timestamp)}
+        title={prepared.fullTime}
       >
-        {formatClock(record.timestamp)}
+        {prepared.clock}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span
-            className={cn('wc-mono max-w-[45%] shrink-0 truncate text-[11px] font-semibold', meta.text)}
+            className={cn('wc-mono max-w-[45%] shrink-0 truncate text-[11px] font-semibold', style.text)}
             title={record.name}
           >
             {record.name}
           </span>
           <span className="wc-mono min-w-0 flex-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground/90">
-            {stripAnsi(record.content)}
+            {prepared.content}
           </span>
         </div>
-        {paths.length > 0 ? (
+        {prepared.paths.length > 0 ? (
           <div className="mt-1 flex items-start gap-1 text-[11px] text-muted/80">
             <CornerDownRight size={11} className="mt-0.5 shrink-0 opacity-70" aria-hidden />
-            <span className="wc-mono break-all" title={paths.join('\n')}>
-              {paths.join(' › ')}
+            <span className="wc-mono break-all" title={prepared.paths.join('\n')}>
+              {prepared.paths.join(' › ')}
             </span>
           </div>
         ) : null}
       </div>
-      <span className="hidden shrink-0 sm:block" title={t('logs.clickToCopy')}>
+      <span className="hidden shrink-0 sm:block" title={copyTitle}>
         <Button
           isIconOnly
           size="sm"
           variant="ghost"
-          aria-label={t('common.copy')}
+          aria-label={copyLabel}
           className="opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-          onPress={() => onCopy(record)}
+          onPress={handleCopy}
         >
           <Copy size={13} />
         </Button>
@@ -164,94 +212,119 @@ const LogRow = memo(function LogRow({ record, onCopy }: LogRowProps) {
   )
 })
 
+type LevelCounts = Record<LevelKey, number>
+
+function emptyLevelCounts(): LevelCounts {
+  return { all: 0, success: 0, info: 0, warn: 0, error: 0, debug: 0 }
+}
+
+interface FilterResult {
+  counts: LevelCounts
+  /** Per-source counts of the search-matched records (before level/source filters). */
+  sourceTotals: Map<string, number>
+  filtered: LogRecord[]
+}
+
+interface RenderWindow {
+  scope: string
+  limit: number
+}
+
 export default function LogsPage() {
   const { t, locale } = useI18n()
   const navigate = useNavigate()
   const { needLogin } = useAuth()
-  const snapshot = useConsole()
-  const connected = useConnected()
+  // A single status subscription: `connected` is derived from `status`.
   const { status } = useConnection()
+  const connected = status === 'connected'
+  // Targeted subscription: the page only re-renders when the `logs` key changes.
   const logs = useService<LogRecord[] | null>('logs')
+  const hasData = useHasData()
   // Once other services have landed, a missing `logs` key means the logger plugin is not installed.
-  const serviceMissing = connected && Object.keys(snapshot.data).length > 0 && !('logs' in snapshot.data)
+  const serviceMissing = hasData && logs === undefined
   const unavailable = logs === null || serviceMissing
 
   const zh = locale === 'zh-CN'
 
   const [query, setQuery] = useState('')
+  // Typing and source filtering run against deferred values so the input stays
+  // responsive while the expensive scan catches up.
+  const deferredQuery = useDeferredValue(query)
   const [levels, setLevels] = useState<Set<LevelKind>>(() => new Set())
   const [sources, setSources] = useState<Set<string>>(() => new Set())
   const [sourceQuery, setSourceQuery] = useState('')
-  /** Length of the `records` tail that is frozen while live-follow is paused. */
-  const [pausedAt, setPausedAt] = useState<number | null>(null)
+  const deferredSourceQuery = useDeferredValue(sourceQuery)
+  /** Frozen record list while live-follow is paused; `null` means following. */
+  const [pausedRecords, setPausedRecords] = useState<LogRecord[] | null>(null)
   const [autoScroll, setAutoScroll] = useState(true)
   const [atBottom, setAtBottom] = useState(true)
   /** Local, non-destructive "clear view": drop everything logged before the cutoff. */
   const [hiddenBefore, setHiddenBefore] = useState(0)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  /** Mounted tail size; grows through "load earlier" and resets when filters change. */
+  const [renderWindow, setRenderWindow] = useState<RenderWindow>({ scope: '', limit: RENDER_LIMIT })
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const wasPaused = useRef(false)
-  const paused = pausedAt !== null
+  const paused = pausedRecords !== null
 
   const records = useMemo<LogRecord[]>(() => (Array.isArray(logs) ? logs : []), [logs])
-  const newSincePause = pausedAt === null ? 0 : Math.max(0, records.length - pausedAt)
+  // While paused the frozen array identity is stable, so patches above it cost nothing here.
+  const sourceRecords = pausedRecords ?? records
+  const newSincePause = pausedRecords ? Math.max(0, records.length - pausedRecords.length) : 0
 
-  /** While paused the append-only tail is frozen, so new records never reorder the view. */
-  const frozenRecords = useMemo(
-    () => (pausedAt === null ? records : records.slice(0, pausedAt)),
-    [records, pausedAt],
-  )
+  const keyword = deferredQuery.trim().toLowerCase()
 
-  const visibleRecords = useMemo(
-    () => (hiddenBefore ? frozenRecords.filter((record) => record.timestamp > hiddenBefore) : frozenRecords),
-    [frozenRecords, hiddenBefore],
-  )
-
-  const keyword = query.trim().toLowerCase()
-
-  const searched = useMemo(
-    () => (keyword ? visibleRecords.filter((record) => searchableOf(record).includes(keyword)) : visibleRecords),
-    [visibleRecords, keyword],
-  )
-
-  const levelCounts = useMemo<Record<LevelKey, number>>(() => {
-    const result: Record<LevelKey, number> = {
-      all: searched.length,
-      success: 0,
-      info: 0,
-      warn: 0,
-      error: 0,
-      debug: 0,
+  // One pass over the (already filtered) record list produces the level counts,
+  // the source counts and the visible list at once instead of scanning the
+  // whole store several times per patch.
+  const { counts, sourceTotals, filtered } = useMemo<FilterResult>(() => {
+    const counts = emptyLevelCounts()
+    const sourceTotals = new Map<string, number>()
+    const filtered: LogRecord[] = []
+    const levelFilter = levels.size > 0
+    const sourceFilter = sources.size > 0
+    for (const record of sourceRecords) {
+      if (hiddenBefore && record.timestamp <= hiddenBefore) continue
+      const prepared = prepareLog(record)
+      if (keyword && !prepared.searchable.includes(keyword)) continue
+      counts.all += 1
+      counts[prepared.level] += 1
+      sourceTotals.set(record.name, (sourceTotals.get(record.name) ?? 0) + 1)
+      if (levelFilter && !levels.has(prepared.level)) continue
+      if (sourceFilter && !sources.has(record.name)) continue
+      filtered.push(record)
     }
-    for (const record of searched) result[levelOf(record)] += 1
-    return result
-  }, [searched])
+    return { counts, sourceTotals, filtered }
+  }, [sourceRecords, hiddenBefore, keyword, levels, sources])
 
   const sourceOptions = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const record of searched) counts.set(record.name, (counts.get(record.name) ?? 0) + 1)
+    const list: { name: string; count: number }[] = []
+    for (const [name, count] of sourceTotals) list.push({ name, count })
     // Keep selected sources visible even when the current search no longer produces them.
-    for (const name of sources) if (!counts.has(name)) counts.set(name, 0)
-    const list = [...counts.entries()].map(([name, count]) => ({ name, count }))
+    for (const name of sources) if (!sourceTotals.has(name)) list.push({ name, count: 0 })
     list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-    const needle = sourceQuery.trim().toLowerCase()
+    const needle = deferredSourceQuery.trim().toLowerCase()
     if (!needle) return list
     return list.filter((item) => sources.has(item.name) || item.name.toLowerCase().includes(needle))
-  }, [searched, sources, sourceQuery])
+  }, [sourceTotals, sources, deferredSourceQuery])
 
-  const filtered = useMemo(
+  /** Any filter change restarts from the compact window so typing stays cheap. */
+  const scope = useMemo(
     () =>
-      searched.filter(
-        (record) =>
-          (levels.size === 0 || levels.has(levelOf(record))) &&
-          (sources.size === 0 || sources.has(record.name)),
-      ),
-    [searched, levels, sources],
+      `${keyword}\u0000${hiddenBefore}\u0000${paused ? 'p' : 'f'}\u0000${[...levels]
+        .sort()
+        .join(',')}\u0000${[...sources].sort().join('\u0001')}`,
+    [keyword, hiddenBefore, paused, levels, sources],
   )
+  const renderLimit = renderWindow.scope === scope ? renderWindow.limit : RENDER_LIMIT
+  const start = Math.max(0, filtered.length - renderLimit)
+  const rendered = useMemo(() => filtered.slice(start), [filtered, start])
+  const earlierCount = filtered.length - rendered.length
 
-  const rendered = useMemo(() => filtered.slice(-RENDER_LIMIT), [filtered])
-  const truncated = filtered.length > RENDER_LIMIT
+  const loadEarlier = useCallback(() => {
+    setRenderWindow({ scope, limit: renderLimit + LOAD_EARLIER_STEP })
+  }, [scope, renderLimit])
 
   const scrollToBottom = useCallback(() => {
     const element = scrollRef.current
@@ -279,11 +352,11 @@ export default function LogsPage() {
   }, [])
 
   const pause = useCallback(() => {
-    setPausedAt((current) => current ?? records.length)
-  }, [records.length])
+    setPausedRecords((current) => current ?? records)
+  }, [records])
 
   const resume = useCallback(() => {
-    setPausedAt(null)
+    setPausedRecords(null)
     setAutoScroll(true)
     setAtBottom(true)
   }, [])
@@ -305,7 +378,7 @@ export default function LogsPage() {
   )
 
   const jumpToLatest = useCallback(() => {
-    setPausedAt(null)
+    setPausedRecords(null)
     setAutoScroll(true)
     setAtBottom(true)
     scrollToBottom()
@@ -342,7 +415,7 @@ export default function LogsPage() {
 
   const copyRecord = useCallback(
     (record: LogRecord) => {
-      copyText(stripAnsi(record.content))
+      copyText(prepareLog(record).content)
         .then(() => notify.success(t('common.copied')))
         .catch((error: unknown) => notify.error(zh ? '复制失败' : 'Copy failed', error))
     },
@@ -355,9 +428,9 @@ export default function LogsPage() {
     if (!rendered.length) return
     const text = rendered
       .map((record) => {
-        const paths = pathsOf(record)
-        const suffix = paths.length ? ` (${paths.join(', ')})` : ''
-        return `${formatTime(record.timestamp)} [${levelOf(record).toUpperCase()}] ${record.name}: ${stripAnsi(record.content)}${suffix}`
+        const prepared = prepareLog(record)
+        const suffix = prepared.paths.length ? ` (${prepared.paths.join(', ')})` : ''
+        return `${prepared.fullTime} [${prepared.level.toUpperCase()}] ${record.name}: ${prepared.content}${suffix}`
       })
       .join('\n')
     copyText(text)
@@ -411,6 +484,9 @@ export default function LogsPage() {
       {paused ? t('logs.paused') : t('logs.following')}
     </button>
   )
+
+  const copyLabel = t('common.copy')
+  const copyTitle = t('logs.clickToCopy')
 
   return (
     <div>
@@ -501,7 +577,7 @@ export default function LogsPage() {
                     <span className="size-1.5 shrink-0 rounded-full bg-foreground/40" aria-hidden />
                     <span className="flex-1 truncate text-left">{t(LEVEL_LABEL.all)}</span>
                     <span className={cn(RAIL_COUNT, levels.size === 0 ? RAIL_COUNT_ACTIVE : RAIL_COUNT_IDLE)}>
-                      {levelCounts.all}
+                      {counts.all}
                     </span>
                   </button>
                   {LEVEL_ORDER.map((level) => {
@@ -517,7 +593,7 @@ export default function LogsPage() {
                         <span className={cn('size-1.5 shrink-0 rounded-full', LEVEL_STYLE[level].dot)} aria-hidden />
                         <span className="flex-1 truncate text-left">{t(LEVEL_LABEL[level])}</span>
                         <span className={cn(RAIL_COUNT, active ? RAIL_COUNT_ACTIVE : RAIL_COUNT_IDLE)}>
-                          {levelCounts[level]}
+                          {counts[level]}
                         </span>
                       </button>
                     )
@@ -566,7 +642,7 @@ export default function LogsPage() {
                     </span>
                     <span className="flex-1 truncate text-left">{t('logs.allSources')}</span>
                     <span className={cn(RAIL_COUNT, sources.size === 0 ? RAIL_COUNT_ACTIVE : RAIL_COUNT_IDLE)}>
-                      {levelCounts.all}
+                      {counts.all}
                     </span>
                   </button>
                   {sourceOptions.length === 0 ? (
@@ -722,11 +798,22 @@ export default function LogsPage() {
                 paused && 'pb-12',
               )}
             >
-              {truncated ? (
-                <div className="sticky top-0 z-10 border-b border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-600 backdrop-blur-sm sm:px-4 dark:text-amber-400">
-                  {zh
-                    ? `仅显示最近 ${RENDER_LIMIT} 条，共 ${filtered.length} 条`
-                    : `Showing the latest ${RENDER_LIMIT} of ${filtered.length} records`}
+              {earlierCount > 0 ? (
+                <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-600 backdrop-blur-sm sm:px-4 dark:text-amber-400">
+                  <span className="min-w-0 flex-1">
+                    {zh
+                      ? `仅挂载最近 ${rendered.length} 条，共 ${filtered.length} 条`
+                      : `Mounted the latest ${rendered.length} of ${filtered.length} records`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={loadEarlier}
+                    className="shrink-0 rounded-md border border-amber-500/30 px-2 py-0.5 font-medium transition-colors hover:border-amber-500/60 hover:bg-amber-500/10"
+                  >
+                    {zh
+                      ? `加载更早 ${Math.min(LOAD_EARLIER_STEP, earlierCount)} 条`
+                      : `Load ${Math.min(LOAD_EARLIER_STEP, earlierCount)} earlier`}
+                  </button>
                 </div>
               ) : null}
 
@@ -767,8 +854,14 @@ export default function LogsPage() {
                   <EmptyState icon={Terminal} title={t('logs.empty')} description={t('logs.emptyHint')} />
                 )
               ) : (
-                rendered.map((record, index) => (
-                  <LogRow key={`${record.timestamp}-${index}`} record={record} onCopy={copyRecord} />
+                rendered.map((record) => (
+                  <LogRow
+                    key={rowKey(record)}
+                    record={record}
+                    onCopy={copyRecord}
+                    copyLabel={copyLabel}
+                    copyTitle={copyTitle}
+                  />
                 ))
               )}
             </div>

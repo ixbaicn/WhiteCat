@@ -28,8 +28,8 @@ beforeEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('Console v2 interaction model', () => {
-  it('uses a top command bar and a command palette instead of a sidebar', async () => {
+describe('Console interaction model', () => {
+  it('uses a responsive left sidebar with a command palette', async () => {
     render(
       <Providers>
         <Routes>
@@ -40,9 +40,15 @@ describe('Console v2 interaction model', () => {
       </Providers>,
     )
     expect(await screen.findByText('dashboard-content')).toBeTruthy()
-    // navigation lives in the top bar (and the mobile bottom bar), not a sidebar
+    // navigation lives in the left sidebar; mobile opens it as a drawer
     expect(screen.getAllByText('插件管理').length).toBeGreaterThan(0)
     expect(screen.getAllByText('插件市场').length).toBeGreaterThan(0)
+    expect(screen.getByTitle('收起侧边栏')).toBeTruthy()
+
+    // the mobile menu button opens the drawer on narrow screens
+    fireEvent.click(screen.getByLabelText('展开侧边栏'))
+    expect(await screen.findByLabelText('关闭')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('关闭'))
 
     // ⌘K / Ctrl+K opens the palette
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
