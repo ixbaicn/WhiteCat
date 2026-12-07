@@ -187,8 +187,8 @@ function AppearancePanel() {
               <div className="h-2 w-3/4 rounded-sm bg-foreground/10" />
               <div className="h-2 w-1/2 rounded-sm bg-foreground/6" />
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <div className="h-12 rounded-lg border border-border bg-surface" />
-                <div className="h-12 rounded-lg border border-border bg-surface" />
+                <div className="h-12 rounded-xl border border-border bg-surface" />
+                <div className="h-12 rounded-xl border border-border bg-surface" />
               </div>
             </div>
           </div>

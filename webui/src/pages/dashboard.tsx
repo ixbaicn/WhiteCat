@@ -669,7 +669,7 @@ const LogFeed = memo(function LogFeed({
         <button
           type="button"
           onClick={onTogglePause}
-          className="flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[10px] text-muted transition-colors hover:text-foreground"
+          className="flex items-center gap-1 rounded-xl border border-border px-2 py-1 text-[10px] text-muted transition-colors hover:text-foreground"
         >
           {paused ? <Play size={10} /> : <Pause size={10} />}
           {paused ? t('dashboard.resumeFeed') : t('dashboard.pauseFeed')}

@@ -474,7 +474,7 @@ export default function LogsPage() {
       aria-pressed={paused}
       aria-label={paused ? t('logs.resume') : t('logs.pause')}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors',
+        'inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-medium transition-colors',
         paused
           ? 'bg-amber-500/12 text-amber-600 hover:bg-amber-500/20 dark:text-amber-400'
           : 'bg-emerald-500/12 text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400',
@@ -537,7 +537,7 @@ export default function LogsPage() {
                 onClick={() => setFiltersOpen((value) => !value)}
                 aria-expanded={filtersOpen}
                 aria-controls="logs-filter-body"
-                className="ms-auto inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] text-muted transition-colors hover:text-foreground lg:hidden"
+                className="ms-auto inline-flex items-center gap-1 rounded-xl border border-border px-2 py-1 text-[11px] text-muted transition-colors hover:text-foreground lg:hidden"
               >
                 {filtersOpen ? <ChevronUp size={13} aria-hidden /> : <ChevronDown size={13} aria-hidden />}
                 {filtersOpen ? (zh ? '收起' : 'Hide') : zh ? '展开' : 'Show'}
@@ -622,7 +622,7 @@ export default function LogsPage() {
                   onChange={(event) => setSourceQuery(event.target.value)}
                   placeholder={zh ? '筛选来源…' : 'Filter sources…'}
                   aria-label={zh ? '筛选来源' : 'Filter sources'}
-                  className="mb-2 h-8 w-full rounded-lg border border-border bg-surface-secondary/60 px-2.5 text-xs text-foreground placeholder:text-muted focus:border-accent/50 focus:outline-none"
+                  className="mb-2 h-8 w-full rounded-xl border border-border bg-surface-secondary/60 px-2.5 text-xs text-foreground placeholder:text-muted focus:border-accent/50 focus:outline-none"
                 />
                 <div className="wc-scroll -mx-1 max-h-44 space-y-0.5 overflow-y-auto px-1">
                   <button
@@ -730,7 +730,7 @@ export default function LogsPage() {
                   {t('logs.clear')}
                 </Button>
 
-                <div className="flex items-center justify-between rounded-lg bg-surface-secondary/70 px-2.5 py-1.5 text-[11px] text-muted">
+                <div className="flex items-center justify-between rounded-xl bg-surface-secondary/70 px-2.5 py-1.5 text-[11px] text-muted">
                   <span>{zh ? '记录数' : 'Records'}</span>
                   <span className="wc-mono tabular-nums text-foreground">{formatNumber(filtered.length)}</span>
                 </div>

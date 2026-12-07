@@ -503,7 +503,7 @@ function MobileSidebar({ open, onClose }: { open: boolean; onClose(): void }) {
   return (
     <div className="fixed inset-0 z-50 md:hidden">
       <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={onClose} />
-      <aside className="absolute inset-y-0 left-0 w-[272px] border-r border-border bg-surface shadow-2xl">
+      <aside className="absolute inset-y-2 left-2 w-[272px] overflow-hidden rounded-xl border border-border bg-surface shadow-2xl">
         <div className="absolute end-2 top-2 z-10">
           <Button isIconOnly size="sm" variant="ghost" aria-label={t('common.close')} onPress={onClose}>
             <X size={18} />
@@ -557,7 +557,7 @@ export function AppLayout() {
     <div className="wc-canvas min-h-screen">
       <aside
         className={cn(
-          'fixed inset-y-0 start-0 z-40 hidden border-e border-border bg-surface/90 backdrop-blur-xl transition-[width] duration-200 md:block',
+          'fixed inset-y-2 start-2 z-40 hidden overflow-hidden rounded-xl border border-border bg-surface/90 shadow-sm backdrop-blur-xl transition-[width] duration-200 md:block',
           collapsed ? 'w-[76px]' : 'w-[248px]',
         )}
       >
@@ -566,7 +566,7 @@ export function AppLayout() {
 
       <MobileSidebar open={mobileOpen} onClose={() => setMobileOpen(false)} />
 
-      <div className={cn('flex min-h-screen flex-col transition-[padding] duration-200', collapsed ? 'md:ps-[76px]' : 'md:ps-[248px]')}>
+      <div className={cn('flex min-h-screen flex-col transition-[padding] duration-200', collapsed ? 'md:ps-[88px]' : 'md:ps-[260px]')}>
         <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/80 px-3 backdrop-blur-xl md:h-16 md:px-6">
           <Button
             isIconOnly

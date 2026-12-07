@@ -288,7 +288,7 @@ body {
   outline: 2px dashed color-mix(in oklab, var(--accent) 45%, transparent);
   outline-offset: 4px;
   background: color-mix(in oklab, var(--accent) 5%, transparent);
-  border-radius: 1rem;
+  border-radius: var(--radius);
 }
 
 .wc-dragging,
@@ -426,6 +426,43 @@ body {
  * specificity at zero so the explicit shape overrides above still win. */
 :where(
   [data-slot]:not([data-slot^="switch"]):not([data-slot^="avatar"]):not([data-slot^="progress-bar"]):not([data-slot^="slider"]):not([data-slot^="radio"]):not([data-slot^="checkbox"]):not([data-slot$="arrow"]):not([data-slot$="backdrop"]):not([data-slot$="overlay"])
+) {
+  border-radius: var(--radius);
+}
+
+
+/* Native HeroUI class-only parts without a data-slot attribute. */
+.avatar {
+  --avatar-radius: var(--radius);
+}
+
+/* Overflow chevrons on scrollable tab bars are small rounded buttons too. */
+.tabs__list-container > .tabs__list-container__scroll-prev,
+.tabs__list-container > .tabs__list-container__scroll-next {
+  border-radius: calc(var(--radius) * 0.5);
+}
+
+/* Class-only HeroUI parts (no data-slot attribute) fall back to the same
+ * default radius. `:where()` keeps explicit shape rules (switch, chip, avatar)
+ * in control. */
+:where(
+  .button,
+  .card,
+  .modal__dialog,
+  .alert-dialog__dialog,
+  .dropdown__popover,
+  .list-box-item,
+  .menu-item,
+  .popover,
+  .tooltip,
+  .toast,
+  .alert,
+  .tabs__list-container,
+  .tabs__tab,
+  .tabs__indicator,
+  .pagination__link,
+  .badge,
+  .accordion--surface
 ) {
   border-radius: var(--radius);
 }
