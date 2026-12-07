@@ -130,11 +130,13 @@ export function SchemaField(props: SchemaFieldProps) {
     </div>
   )
 
+  // Inspector forms read top-down: label/description first, control below.
+  // The old side-by-side row left huge empty areas on wide drawers.
   const rowClass = hideLabel
     ? 'flex min-w-0 flex-1 items-center gap-2'
-    : 'flex flex-col gap-2 py-3.5 md:flex-row md:items-start md:justify-between md:gap-6'
+    : 'group border-b border-border/50 py-4 last:border-0'
 
-  const controlWrap = hideLabel ? 'min-w-0 flex-1' : 'w-full shrink-0 md:max-w-[440px] md:flex-1 md:basis-[440px]'
+  const controlWrap = hideLabel ? 'min-w-0 flex-1' : 'mt-2 w-full'
 
   const control = renderControl()
   if (control === null) return null
@@ -386,7 +388,7 @@ export function SchemaField(props: SchemaFieldProps) {
           </details>
         )
       }
-      return <div className="rounded-xl border border-border bg-background/40 px-3">{body}</div>
+      return <div className="rounded-xl border border-border bg-background/40 px-3 py-1">{body}</div>
     }
 
     if (type === 'intersect') {

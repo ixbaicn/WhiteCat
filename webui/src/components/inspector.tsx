@@ -7,7 +7,7 @@ export interface InspectorProps {
   onOpenChange(open: boolean): void
   title: ReactNode
   description?: ReactNode
-  /** Rendered below the title on the right side (status, switch, actions…). */
+  /** Rendered next to the title (status, switch, actions…). */
   actions?: ReactNode
   children: ReactNode
   footer?: ReactNode
@@ -19,9 +19,9 @@ export interface InspectorProps {
 /**
  * Right-side inspector panel used instead of page navigation.
  *
- * This is the core interaction change of the v2 console: plugins, market
- * packages and other details open in place, the workspace stays visible and the
- * URL keeps a deep-linkable query parameter.
+ * Layout: compact identity header (title + actions), optional tabs, scrollable
+ * body built from card blocks, and a sticky action footer. The panel keeps the
+ * workspace visible and the selection deep-linkable.
  */
 export function Inspector({
   open,
@@ -31,29 +31,33 @@ export function Inspector({
   actions,
   children,
   footer,
-  width = 'sm:max-w-[720px]',
+  width = 'sm:max-w-[760px]',
   tabs,
 }: InspectorProps) {
   return (
     <Drawer.Backdrop isOpen={open} onOpenChange={onOpenChange}>
       <Drawer.Content placement="right" className={cn('w-full', width)}>
-        <Drawer.Dialog className="flex h-full flex-col gap-0 overflow-hidden p-0">
+        <Drawer.Dialog className="flex h-full flex-col gap-0 overflow-hidden border-s border-border bg-background p-0 shadow-2xl sm:rounded-s-xl">
           <Drawer.CloseTrigger />
-          <Drawer.Header className="flex shrink-0 flex-col gap-3 border-b border-border px-6 py-5 pe-12">
-            <div className="flex items-start gap-3">{title}</div>
-            {description ? <div className="text-xs text-muted">{description}</div> : null}
-            {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
-            {tabs ? <div className="-mb-5 mt-1">{tabs}</div> : null}
+          <Drawer.Header className="relative shrink-0 border-b border-border bg-surface/85 px-5 py-4 pe-12 backdrop-blur-xl">
+            <div className="flex flex-wrap items-start gap-3">
+              <div className="min-w-0 flex-1">{title}</div>
+              {actions ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">{actions}</div> : null}
+            </div>
+            {description ? <div className="mt-2 text-xs text-muted">{description}</div> : null}
+            {tabs ? <div className="mt-3">{tabs}</div> : null}
           </Drawer.Header>
           <Drawer.Body className="wc-scroll min-h-0 flex-1 overflow-y-auto p-0">{children}</Drawer.Body>
-          {footer ? <Drawer.Footer className="wc-inspector-footer shrink-0 px-6 py-3">{footer}</Drawer.Footer> : null}
+          {footer ? (
+            <Drawer.Footer className="shrink-0 border-t border-border bg-surface/85 px-5 py-3 backdrop-blur-xl">{footer}</Drawer.Footer>
+          ) : null}
         </Drawer.Dialog>
       </Drawer.Content>
     </Drawer.Backdrop>
   )
 }
 
-/** A padded block inside the inspector body. */
+/** A card block inside the inspector body. */
 export function InspectorBlock({
   title,
   description,
@@ -68,7 +72,7 @@ export function InspectorBlock({
   className?: string
 }) {
   return (
-    <section className={cn('border-b border-border px-6 py-5 last:border-0', className)}>
+    <section className={cn('mx-5 mt-4 rounded-xl border border-border bg-surface p-4 first:mt-4', className)}>
       {title || actions ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>

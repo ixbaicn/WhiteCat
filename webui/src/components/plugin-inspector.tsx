@@ -225,24 +225,24 @@ export function PluginInspector({ path, open, onOpenChange, onNavigate, onRemove
   const instances = plugins.forks[node.name] ?? [node.path]
   const tabs = (
     <Tabs selectedKey={tab} onSelectionChange={(key) => setTab(key as TabKey)} className="w-full">
-      <Tabs.ListContainer>
-        <Tabs.List aria-label={displayName}>
-          <Tabs.Tab id="config">
+      <Tabs.ListContainer className="w-full overflow-x-auto rounded-lg border border-border/60 bg-background-secondary/50 p-1">
+        <Tabs.List aria-label={displayName} className="w-full min-w-[420px]">
+          <Tabs.Tab id="config" className="flex-1 justify-center gap-1.5 text-xs">
             <Settings2 size={14} />
             {t('plugins.inspector.config')}
             <Tabs.Indicator />
           </Tabs.Tab>
-          <Tabs.Tab id="deps">
+          <Tabs.Tab id="deps" className="flex-1 justify-center gap-1.5 text-xs">
             <Layers size={14} />
             {t('plugins.inspector.deps')}
             <Tabs.Indicator />
           </Tabs.Tab>
-          <Tabs.Tab id="usage">
+          <Tabs.Tab id="usage" className="flex-1 justify-center gap-1.5 text-xs">
             <Info size={14} />
             {t('plugins.inspector.usage')}
             <Tabs.Indicator />
           </Tabs.Tab>
-          <Tabs.Tab id="json">
+          <Tabs.Tab id="json" className="flex-1 justify-center gap-1.5 text-xs">
             <Braces size={14} />
             {t('plugins.inspector.json')}
             <Tabs.Indicator />
@@ -256,9 +256,9 @@ export function PluginInspector({ path, open, onOpenChange, onNavigate, onRemove
     <Inspector
       open={open}
       onOpenChange={onOpenChange}
-      width="sm:max-w-[760px]"
+      width="sm:max-w-[860px]"
       title={
-        <div className="flex min-w-0 items-start gap-3">
+        <div className="flex min-w-0 items-start gap-3.5">
           <PluginIcon pkg={pkg} name={node.name} size="lg" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -266,24 +266,29 @@ export function PluginInspector({ path, open, onOpenChange, onNavigate, onRemove
               <HealthChip health={health} />
               {dirty ? <ToneChip tone="warning">{t('plugins.unsaved')}</ToneChip> : null}
             </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted">
               {pkg?.package?.name ? <span className="wc-mono truncate">{pkg.package.name}</span> : null}
-              {pkg?.package?.version ? <span className="wc-mono">v{pkg.package.version}</span> : null}
-              <span className="wc-mono">#{node.path}</span>
+              {pkg?.package?.version ? <span className="wc-mono rounded-md bg-foreground/5 px-1.5 py-0.5">v{pkg.package.version}</span> : null}
+              <span className="wc-mono rounded-md bg-foreground/5 px-1.5 py-0.5">#{node.path}</span>
+              {instances.length > 1 ? (
+                <span className="rounded-md bg-accent/10 px-1.5 py-0.5 text-accent">
+                  {t('plugins.instances', { n: instances.length })}
+                </span>
+              ) : null}
             </div>
+            {localize(pkg?.manifest?.description) || localize(pkg?.package?.description) ? (
+              <p className="mt-2 line-clamp-2 max-w-[62ch] text-xs leading-relaxed text-muted">
+                {localize(pkg?.manifest?.description) || localize(pkg?.package?.description)}
+              </p>
+            ) : null}
           </div>
-        </div>
-      }
-      description={
-        <div className="flex flex-wrap items-center gap-2">
-          <span>{localize(pkg?.manifest?.description) || localize(pkg?.package?.description) || ''}</span>
         </div>
       }
       tabs={tabs}
       actions={
         <>
-          <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1">
-            <span className="text-[11px] text-muted">{disabled ? t('common.disabled') : t('common.enabled')}</span>
+          <div className="flex h-8 items-center gap-2 rounded-lg border border-border bg-surface px-2.5">
+            <span className="hidden text-[11px] text-muted sm:inline">{disabled ? t('common.disabled') : t('common.enabled')}</span>
             <Switch
               size="sm"
               isSelected={!disabled}
@@ -376,13 +381,14 @@ export function PluginInspector({ path, open, onOpenChange, onNavigate, onRemove
             <Button size="sm" isDisabled={busy || !dirty} onPress={() => void save()}>
               <Save size={15} />
               {t('plugins.saveAndReload')}
+              <kbd className="hidden rounded border border-white/20 px-1 text-[9px] opacity-70 md:inline">Ctrl S</kbd>
             </Button>
           </div>
         </div>
       }
     >
       {tab === 'config' ? (
-        <div className="space-y-4 px-6 py-5">
+        <div className="space-y-3 p-5">
           {env?.missing ? (
             <Notice title={t('plugins.missing')} description={t('plugins.missingHint')} status="warning" />
           ) : null}
@@ -393,10 +399,12 @@ export function PluginInspector({ path, open, onOpenChange, onNavigate, onRemove
             </div>
           ) : null}
           {schema ? (
-            <SchemaForm schema={schema} value={draft} initial={node.config} disabled={busy} onChange={(value) => {
-              userEdited.current = true
-              setDraft(value)
-            }} />
+            <div className="rounded-xl border border-border bg-surface px-4">
+              <SchemaForm schema={schema} value={draft} initial={node.config} disabled={busy} onChange={(value) => {
+                userEdited.current = true
+                setDraft(value)
+              }} />
+            </div>
           ) : (
             <EmptyState title={t('plugins.noSchema')} icon={Settings2} className="py-8" />
           )}
@@ -404,7 +412,7 @@ export function PluginInspector({ path, open, onOpenChange, onNavigate, onRemove
       ) : null}
 
       {tab === 'deps' ? (
-        <div>
+        <div className="pb-4">
           {env ? (
             <>
               <InspectorBlock title={t('plugins.services')}>
@@ -474,7 +482,7 @@ export function PluginInspector({ path, open, onOpenChange, onNavigate, onRemove
       ) : null}
 
       {tab === 'usage' ? (
-        <div className="px-6 py-5">
+        <div className="p-5">
           {pkg?.runtime?.usage ? (
             <Markdown source={localize(pkg.runtime.usage)} />
           ) : (
@@ -484,7 +492,7 @@ export function PluginInspector({ path, open, onOpenChange, onNavigate, onRemove
       ) : null}
 
       {tab === 'json' ? (
-        <div className="px-6 py-5">
+        <div className="p-5">
           <p className="mb-2 text-xs text-muted">{t('plugins.rawJson')}</p>
           <TextArea
             fullWidth
